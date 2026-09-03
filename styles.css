@@ -736,10 +736,10 @@ body.light-mode .level-dropdown-select option {
 /* Output Header Bar */
 .output-header-bar {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 16px;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    margin-bottom: 8px;
 }
 
 .result-info {
@@ -764,17 +764,25 @@ body.light-mode .level-dropdown-select option {
 
 .toolbar-actions {
     display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
     gap: 12px;
     flex-wrap: wrap;
 }
 
 .view-toggle, .export-btns {
     display: flex;
+    align-items: center;
     background: rgba(22, 30, 49, 0.6);
     border: 1px solid var(--border-color);
     padding: 4px;
     border-radius: var(--radius-md);
     gap: 4px;
+}
+
+.export-btns {
+    margin-left: auto;
 }
 
 .toggle-btn, .tool-btn {
@@ -978,7 +986,68 @@ body.light-mode .level-dropdown-select option {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 20px;
+    gap: 16px;
+}
+
+.flashcard-toolbar {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.fc-dir-switcher {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(22, 30, 49, 0.7);
+    border: 1px solid var(--border-color);
+    padding: 6px 14px;
+    border-radius: 30px;
+    backdrop-filter: blur(10px);
+}
+
+.fc-toolbar-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-sub);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.fc-dir-btn-group {
+    display: flex;
+    gap: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    padding: 3px;
+    border-radius: 20px;
+}
+
+.fc-dir-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-sub);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 6px 14px;
+    border-radius: 16px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.fc-dir-btn:hover {
+    color: #fff;
+}
+
+.fc-dir-btn.active {
+    background: linear-gradient(135deg, var(--primary), #6366f1);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
 }
 
 .flashcard-box {
@@ -1033,10 +1102,14 @@ body.light-mode .level-dropdown-select option {
 }
 
 .fc-word {
-    font-size: 34px;
+    font-size: clamp(22px, 4.5vw, 34px);
     font-weight: 800;
     color: #fff;
     letter-spacing: -0.5px;
+    text-align: center;
+    max-width: 90%;
+    word-break: break-word;
+    line-height: 1.3;
 }
 
 .fc-pos {
@@ -1175,13 +1248,40 @@ body.light-mode .level-dropdown-select option {
     transition: all 0.2s ease;
 }
 
-.star-btn:hover, .star-btn.starred {
+.star-btn:hover, .star-btn.starred,
+.btn-review-star.starred {
     color: #f59e0b !important;
     transform: scale(1.15);
 }
 
-.star-btn.starred i, .star-btn:hover i {
+.star-btn.starred i, .star-btn:hover i,
+.btn-review-star.starred i, .btn-review-star:hover i {
     color: #f59e0b !important;
+    font-weight: 900 !important;
+    filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.7));
+}
+
+.star-btn.starred svg, .star-btn:hover svg,
+.btn-review-star.starred svg, .btn-review-star:hover svg {
+    color: #f59e0b !important;
+    fill: #f59e0b !important;
+}
+
+body.light-mode .star-btn.starred,
+body.light-mode .btn-review-star.starred {
+    color: #d97706 !important;
+}
+
+body.light-mode .star-btn.starred i,
+body.light-mode .btn-review-star.starred i {
+    color: #d97706 !important;
+    font-weight: 900 !important;
+}
+
+body.light-mode .star-btn.starred svg,
+body.light-mode .btn-review-star.starred svg {
+    color: #d97706 !important;
+    fill: #d97706 !important;
 }
 
 .fc-star-btn {
@@ -1207,8 +1307,10 @@ body.light-mode .level-dropdown-select option {
     color: #f59e0b !important;
 }
 
-.fc-star-btn.starred i, .fc-star-btn:hover i {
+.fc-star-btn.starred i, .fc-star-btn:hover i,
+.fc-star-btn.starred svg, .fc-star-btn:hover svg {
     color: #f59e0b !important;
+    fill: #f59e0b !important;
 }
 
 .toggle-btn.quiz-btn-toggle {
@@ -1474,6 +1576,70 @@ body.light-mode .quiz-speak-btn:hover {
 .option-card.selected .opt-letter {
     background: var(--primary);
     color: #fff;
+}
+
+/* Quiz Dictation & Typing Input Container */
+.quiz-typing-container {
+    width: 100%;
+    margin-top: 10px;
+    margin-bottom: 10px;
+}
+
+.typing-input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+}
+
+.typing-icon {
+    position: absolute;
+    left: 16px;
+    font-size: 18px;
+    color: var(--primary);
+    pointer-events: none;
+}
+
+.quiz-typing-input {
+    flex: 1;
+    height: 52px;
+    background: rgba(11, 15, 25, 0.8);
+    border: 2px solid var(--border-color);
+    border-radius: var(--radius-md);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    padding: 0 16px 0 46px;
+    outline: none;
+    transition: all 0.25s ease;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.quiz-typing-input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 4px var(--primary-glow), inset 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.btn-submit-typing {
+    height: 52px;
+    padding: 0 24px;
+    font-size: 15px;
+    font-weight: 700;
+    border-radius: var(--radius-md);
+    white-space: nowrap;
+}
+
+body.light-mode .quiz-typing-input {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+body.light-mode .quiz-typing-input:focus {
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.2);
 }
 
 .option-card.disabled {
@@ -2711,6 +2877,29 @@ body.light-mode .fc-num,
 body.light-mode .fc-hint,
 body.light-mode #fc-counter {
     color: #64748b !important;
+}
+
+body.light-mode .fc-dir-switcher {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+}
+
+body.light-mode .fc-dir-btn-group {
+    background: #e2e8f0 !important;
+}
+
+body.light-mode .fc-dir-btn {
+    color: #64748b !important;
+}
+
+body.light-mode .fc-dir-btn:hover {
+    color: #0f172a !important;
+}
+
+body.light-mode .fc-dir-btn.active {
+    background: linear-gradient(135deg, #4f46e5, #6366f1) !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25) !important;
 }
 
 body.light-mode .fc-meaning {

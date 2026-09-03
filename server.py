@@ -31,11 +31,18 @@ class VocabularyRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path == '/api/load-folders':
+        req_path = self.path.split('?')[0]
+        if req_path == '/api/load-folders':
             try:
                 if FOLDERS_FILE.exists():
                     with open(FOLDERS_FILE, 'r', encoding='utf-8') as f:
                         data = json.load(f)
+                    # Keep JS file in sync for file:// protocol
+                    try:
+                        with open("user_folders_data.js", "w", encoding="utf-8") as js_f:
+                            js_f.write("window.USER_FOLDERS_DATA = " + json.dumps(data, ensure_ascii=False, indent=2) + ";\n")
+                    except Exception as e_js:
+                        pass
                 else:
                     data = {"folders": []}
                 
@@ -48,7 +55,7 @@ class VocabularyRequestHandler(SimpleHTTPRequestHandler):
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
                 self.wfile.write(json.dumps({'error': str(e)}).encode('utf-8'))
-        elif self.path == '/api/load-notes':
+        elif req_path == '/api/load-notes':
             try:
                 if NOTES_FILE.exists():
                     with open(NOTES_FILE, 'r', encoding='utf-8') as f:
@@ -71,7 +78,8 @@ class VocabularyRequestHandler(SimpleHTTPRequestHandler):
         content_length = int(self.headers.get('Content-Length', 0))
         post_data = self.rfile.read(content_length)
 
-        if self.path == '/api/save-bookmarks':
+        req_path = self.path.split('?')[0]
+        if req_path == '/api/save-bookmarks':
             try:
                 data = json.loads(post_data.decode('utf-8'))
                 word_ids = data.get('bookmarks', [])
@@ -92,24 +100,30 @@ class VocabularyRequestHandler(SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(json.dumps({'error': str(e)}).encode('utf-8'))
 
-        elif self.path == '/api/save-folders':
+        elif req_path == '/api/save-folders':
             try:
                 data = json.loads(post_data.decode('utf-8'))
                 with open(FOLDERS_FILE, 'w', encoding='utf-8') as f:
                     json.dump(data, f, ensure_ascii=False, indent=2)
 
+                try:
+                    with open("user_folders_data.js", "w", encoding="utf-8") as js_f:
+                        js_f.write("window.USER_FOLDERS_DATA = " + json.dumps(data, ensure_ascii=False, indent=2) + ";\n")
+                except Exception as e_js:
+                    print(f"Lỗi ghi user_folders_data.js: {e_js}")
+
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json; charset=utf-8')
                 self.end_headers()
                 self.wfile.write(json.dumps({'status': 'ok'}).encode('utf-8'))
-                print(f"✔ Đã lưu cấu trúc Thư mục & Bài học vào file {FOLDERS_FILE.resolve()}")
+                print(f"✔ Đã lưu cấu trúc Thư mục & Bài học vào file {FOLDERS_FILE.resolve()} và user_folders_data.js")
             except Exception as e:
                 self.send_response(500)
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
                 self.wfile.write(json.dumps({'error': str(e)}).encode('utf-8'))
 
-        elif self.path == '/api/save-notes':
+        elif req_path == '/api/save-notes':
             try:
                 data = json.loads(post_data.decode('utf-8'))
                 notes_dict = data.get('notes', {})

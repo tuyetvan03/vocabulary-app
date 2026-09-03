@@ -13,6 +13,7 @@
     <!-- Third party libraries for docx and image OCR -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <!-- docx: tạo file Word từ browser (không cần thư viện ngoài) -->
 </head>
 <body>
     <div class="background-glow glow-1"></div>
@@ -158,9 +159,6 @@
                     <button type="button" class="tool-btn" id="btn-copy" title="Sao chép danh sách">
                         <i class="fa-regular fa-copy"></i> Sao chép
                     </button>
-                    <button type="button" class="tool-btn" id="btn-export-txt" title="Tải file TXT">
-                        <i class="fa-solid fa-file-arrow-down"></i> Tải TXT
-                    </button>
                 </div>
             </div>
         </section>
@@ -189,6 +187,20 @@
 
         <!-- 3. Flashcard Flip Mode -->
         <div id="view-flashcard-container" class="flashcard-deck hidden">
+            <div class="flashcard-toolbar">
+                <div class="fc-dir-switcher">
+                    <span class="fc-toolbar-label"><i class="fa-solid fa-right-left"></i> Chiều lật thẻ:</span>
+                    <div class="fc-dir-btn-group">
+                        <button type="button" class="fc-dir-btn active" id="fc-dir-en-vi" data-dir="EN_TO_VI" title="Mặt trước: Tiếng Anh ➔ Mặt sau: Nghĩa Tiếng Việt">
+                            🇬🇧 Anh ➔ 🇻🇳 Việt
+                        </button>
+                        <button type="button" class="fc-dir-btn" id="fc-dir-vi-en" data-dir="VI_TO_EN" title="Mặt trước: Nghĩa Tiếng Việt ➔ Mặt sau: Tiếng Anh">
+                            🇻🇳 Việt ➔ 🇬🇧 Anh
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <div class="flashcard-box">
                 <div class="flashcard-inner" id="flashcard-element">
                     <div class="flashcard-front">
@@ -242,11 +254,14 @@
                         <label for="quiz-type-select"><i class="fa-solid fa-sliders"></i> Dạng câu hỏi:</label>
                         <select id="quiz-type-select" class="quiz-select">
                             <option value="MIXED">🔀 Hỗn hợp tất cả dạng câu hỏi</option>
-                            <option value="LISTEN_ALL">🔊 Nghe phát âm (Tất cả)</option>
+                            <option value="LISTEN_ALL">🔊 Nghe phát âm (Tất cả trắc nghiệm)</option>
                             <option value="LISTEN_TO_EN">🔊 Nghe phát âm ➔ Chọn từ Tiếng Anh</option>
                             <option value="LISTEN_TO_VI">🔊 Nghe phát âm ➔ Chọn nghĩa Tiếng Việt</option>
                             <option value="EN_TO_VI">📝 Từ Tiếng Anh ➔ Chọn nghĩa Tiếng Việt</option>
                             <option value="VI_TO_EN">🔤 Nghĩa Tiếng Việt ➔ Chọn từ Tiếng Anh</option>
+                            <option value="WRITE_ALL">✍️ Tất cả dạng gõ/viết từ vựng</option>
+                            <option value="WRITE_LISTEN">✍️ Nghe phát âm ➔ Gõ từ Tiếng Anh (Chính tả)</option>
+                            <option value="WRITE_VI_TO_EN">✍️ Nghĩa Tiếng Việt ➔ Gõ từ Tiếng Anh gốc</option>
                         </select>
                     </div>
                     <button type="button" id="btn-start-quiz" class="btn-primary">
@@ -286,20 +301,31 @@
                 <div class="options-grid" id="options-grid">
                     <button type="button" class="option-card" data-opt="0">
                         <span class="opt-letter">A</span>
-                        <span class="opt-text" id="opt-text-0">Lựa chọn A</span>
+                        <span class="opt-text" id="opt-text-0">...</span>
                     </button>
                     <button type="button" class="option-card" data-opt="1">
                         <span class="opt-letter">B</span>
-                        <span class="opt-text" id="opt-text-1">Lựa chọn B</span>
+                        <span class="opt-text" id="opt-text-1">...</span>
                     </button>
                     <button type="button" class="option-card" data-opt="2">
                         <span class="opt-letter">C</span>
-                        <span class="opt-text" id="opt-text-2">Lựa chọn C</span>
+                        <span class="opt-text" id="opt-text-2">...</span>
                     </button>
                     <button type="button" class="option-card" data-opt="3">
                         <span class="opt-letter">D</span>
-                        <span class="opt-text" id="opt-text-3">Lựa chọn D</span>
+                        <span class="opt-text" id="opt-text-3">...</span>
                     </button>
+                </div>
+
+                <!-- Typing / Dictation Input Box (For WRITE_LISTEN and WRITE_VI_TO_EN) -->
+                <div id="quiz-typing-container" class="quiz-typing-container hidden">
+                    <div class="typing-input-wrapper">
+                        <i class="fa-solid fa-pen-keyboard typing-icon"></i>
+                        <input type="text" id="quiz-typing-input" class="quiz-typing-input" placeholder="Gõ từ Tiếng Anh tại đây (Ví dụ: hello)..." autocomplete="off" spellcheck="false">
+                        <button type="button" id="btn-submit-typing" class="btn-primary-sm btn-submit-typing">
+                            <i class="fa-solid fa-paper-plane"></i> Nộp bài (Enter)
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Explanation & Next Action -->
@@ -354,9 +380,7 @@
                     <i class="fa-solid fa-folder-tree"></i> Quản Lý Thư Mục & Bài Học Từ Vựng
                 </div>
                 <div style="display: flex; gap: 8px; align-items: center;">
-                    <button type="button" id="btn-sync-to-source" class="tool-btn highlight-btn" title="Ghi trực tiếp tất cả thư mục & bài học hiện tại vào file user_folders.json">
-                        <i class="fa-solid fa-floppy-disk"></i> Đồng bộ vào Source Code
-                    </button>
+
                     <button type="button" class="btn-modal-close" id="btn-close-folder-mgr">&times;</button>
                 </div>
             </div>
@@ -588,10 +612,10 @@ meticulous - tỉ mỉ, cẩn thận"></textarea>
                 <div id="import-tab-word" class="tab-content hidden">
                     <div class="dropzone" id="dropzone-word">
                         <i class="fa-solid fa-file-word drop-icon"></i>
-                        <p>Kéo và thả file Word (.docx) vào đây hoặc bấm để chọn file</p>
-                        <input type="file" id="input-file-word" accept=".docx,.doc" class="hidden">
+                        <p>Kéo và thả file Word (.docx, .doc), TXT hoặc JSON vào đây hoặc bấm để chọn file</p>
+                        <input type="file" id="input-file-word" accept=".docx,.doc,.txt,.json,.js,.csv,.tsv" class="hidden">
                         <button type="button" class="btn-secondary-sm" id="btn-select-word-file">
-                            <i class="fa-solid fa-folder-open"></i> Chọn File Word
+                            <i class="fa-solid fa-folder-open"></i> Chọn File Word / Tài Liệu
                         </button>
                     </div>
                 </div>
@@ -713,6 +737,7 @@ meticulous - tỉ mỉ, cẩn thận"></textarea>
         <i class="fa-solid fa-circle-check"></i> <span id="toast-msg">Đã sao chép vào bộ nhớ tạm!</span>
     </div>
 
+    <script src="user_folders_data.js"></script>
     <script src="app.js?v=2.2"></script>
 </body>
 </html>

@@ -11,3 +11,4 @@ desktop.ini
 # Environment variables & local configs
 .env
 *.log
+*.bak
