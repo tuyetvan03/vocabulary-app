@@ -51,11 +51,97 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const toast = document.getElementById('toast');
     const toastMsg = document.getElementById('toast-msg');
+    const rowMenu = document.getElementById('admin-row-menu');
 
     let allUsersCache = [];
     let systemActivity7d = [];
     let selectedChartTarget = 'ALL'; // 'ALL' or user.id
     let resetTargetUser = null;
+    let activeMenuAnchor = null;
+
+    function closeRowMenu() {
+        if (rowMenu) rowMenu.classList.add('hidden');
+        if (activeMenuAnchor) {
+            activeMenuAnchor.classList.remove('open');
+            activeMenuAnchor = null;
+        }
+    }
+
+    function openRowMenu(uid, anchorBtn) {
+        if (!rowMenu || !anchorBtn) return;
+        if (activeMenuAnchor === anchorBtn && !rowMenu.classList.contains('hidden')) {
+            closeRowMenu();
+            return;
+        }
+        closeRowMenu();
+
+        const user = allUsersCache.find(u => u.id === uid);
+        if (!user) return;
+        const isOwner = Boolean(user.is_admin);
+
+        rowMenu.innerHTML = `
+            <button type="button" class="admin-menu-item js-menu-chart" data-uid="${escapeHtml(uid)}">
+                <i class="fa-solid fa-chart-column"></i> Xem biểu đồ 7 ngày
+            </button>
+            <button type="button" class="admin-menu-item js-menu-reset" data-uid="${escapeHtml(uid)}">
+                <i class="fa-solid fa-key"></i> Đặt lại mật khẩu
+            </button>
+            ${!isOwner ? `
+            <div class="admin-menu-divider"></div>
+            <button type="button" class="admin-menu-item is-danger js-menu-delete" data-uid="${escapeHtml(uid)}">
+                <i class="fa-solid fa-trash-can"></i> Xóa tài khoản
+            </button>` : ''}
+        `;
+
+        rowMenu.classList.remove('hidden');
+        activeMenuAnchor = anchorBtn;
+        anchorBtn.classList.add('open');
+
+        const rect = anchorBtn.getBoundingClientRect();
+        const menuRect = rowMenu.getBoundingClientRect();
+        const margin = 10;
+
+        let top = rect.bottom + 6;
+        let left = rect.right - menuRect.width;
+
+        if (top + menuRect.height > window.innerHeight - margin) {
+            top = rect.top - menuRect.height - 6;
+        }
+        if (top < margin) top = margin;
+        if (left < margin) left = margin;
+        if (left + menuRect.width > window.innerWidth - margin) {
+            left = window.innerWidth - menuRect.width - margin;
+        }
+
+        rowMenu.style.top = `${Math.round(top)}px`;
+        rowMenu.style.left = `${Math.round(left)}px`;
+
+        const btnChart = rowMenu.querySelector('.js-menu-chart');
+        if (btnChart) {
+            btnChart.addEventListener('click', () => {
+                closeRowMenu();
+                selectedChartTarget = uid;
+                renderChartUserPills();
+                renderMain7DayChart();
+                renderUsersList();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        }
+        const btnReset = rowMenu.querySelector('.js-menu-reset');
+        if (btnReset) {
+            btnReset.addEventListener('click', () => {
+                closeRowMenu();
+                openResetPwModal(uid);
+            });
+        }
+        const btnDel = rowMenu.querySelector('.js-menu-delete');
+        if (btnDel) {
+            btnDel.addEventListener('click', () => {
+                closeRowMenu();
+                handleDeleteUser(uid);
+            });
+        }
+    }
 
     function escapeHtml(str) {
         if (str === undefined || str === null) return '';
@@ -389,19 +475,12 @@ document.addEventListener('DOMContentLoaded', () => {
                             </td>
                             <td style="text-align: right;">
                                 <div class="admin-row-actions">
-                                    <button type="button" class="tool-btn-sm js-select-chart" data-uid="${escapeHtml(u.id)}" title="Xem biểu đồ 7 ngày của người này">
-                                        <i class="fa-solid fa-chart-column"></i>
+                                    <button type="button" class="admin-action-view js-admin-detail" data-uid="${escapeHtml(u.id)}">
+                                        Chi tiết
                                     </button>
-                                    <button type="button" class="tool-btn-sm js-admin-detail" data-uid="${escapeHtml(u.id)}" title="Xem chi tiết bài học & thời gian">
-                                        <i class="fa-regular fa-eye"></i> Chi tiết
+                                    <button type="button" class="admin-more-btn js-admin-more" data-uid="${escapeHtml(u.id)}" title="Thêm thao tác" aria-label="Thêm thao tác">
+                                        <i class="fa-solid fa-ellipsis-vertical"></i>
                                     </button>
-                                    <button type="button" class="tool-btn-sm js-admin-reset" data-uid="${escapeHtml(u.id)}" title="Đặt lại mật khẩu">
-                                        <i class="fa-solid fa-key"></i> Đổi MK
-                                    </button>
-                                    ${!isOwner ? `
-                                    <button type="button" class="tool-btn-sm danger-btn js-admin-delete" data-uid="${escapeHtml(u.id)}" title="Xóa tài khoản & dữ liệu">
-                                        <i class="fa-solid fa-trash-can"></i>
-                                    </button>` : ''}
                                 </div>
                             </td>
                         </tr>
@@ -461,19 +540,12 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <span class="mini-star-tag" style="background:var(--bg-surface); color:var(--text-muted);">${st.folders || 0} thư mục · ${st.lessons || 0} bài</span>
                             </div>
                             <div class="admin-mobile-actions">
-                                <button type="button" class="tool-btn-sm js-select-chart" data-uid="${escapeHtml(u.id)}">
-                                    <i class="fa-solid fa-chart-column"></i> Biểu đồ
-                                </button>
-                                <button type="button" class="tool-btn-sm js-admin-detail" data-uid="${escapeHtml(u.id)}">
+                                <button type="button" class="admin-action-view js-admin-detail" data-uid="${escapeHtml(u.id)}">
                                     <i class="fa-regular fa-eye"></i> Chi tiết
                                 </button>
-                                <button type="button" class="tool-btn-sm js-admin-reset" data-uid="${escapeHtml(u.id)}">
-                                    <i class="fa-solid fa-key"></i> Đổi MK
+                                <button type="button" class="admin-action-view js-admin-more" data-uid="${escapeHtml(u.id)}">
+                                    <i class="fa-solid fa-ellipsis"></i> Thao tác
                                 </button>
-                                ${!isOwner ? `
-                                <button type="button" class="tool-btn-sm danger-btn js-admin-delete" data-uid="${escapeHtml(u.id)}">
-                                    <i class="fa-solid fa-trash-can"></i> Xóa
-                                </button>` : ''}
                             </div>
                         </div>
                     `;
@@ -487,6 +559,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function bindUserRowActions() {
         document.querySelectorAll('.js-select-chart').forEach(btn => {
             btn.addEventListener('click', () => {
+                closeRowMenu();
                 selectedChartTarget = btn.dataset.uid || 'ALL';
                 renderChartUserPills();
                 renderMain7DayChart();
@@ -495,13 +568,16 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
         document.querySelectorAll('.js-admin-detail').forEach(btn => {
-            btn.addEventListener('click', () => openUserDetailModal(btn.dataset.uid));
+            btn.addEventListener('click', () => {
+                closeRowMenu();
+                openUserDetailModal(btn.dataset.uid);
+            });
         });
-        document.querySelectorAll('.js-admin-reset').forEach(btn => {
-            btn.addEventListener('click', () => openResetPwModal(btn.dataset.uid));
-        });
-        document.querySelectorAll('.js-admin-delete').forEach(btn => {
-            btn.addEventListener('click', () => handleDeleteUser(btn.dataset.uid));
+        document.querySelectorAll('.js-admin-more').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openRowMenu(btn.dataset.uid, btn);
+            });
         });
     }
 
@@ -727,6 +803,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (searchInput) searchInput.addEventListener('input', renderUsersList);
+
+    document.addEventListener('click', (e) => {
+        if (rowMenu && !rowMenu.classList.contains('hidden')) {
+            if (!rowMenu.contains(e.target) && (!activeMenuAnchor || !activeMenuAnchor.contains(e.target))) {
+                closeRowMenu();
+            }
+        }
+    });
+    window.addEventListener('scroll', closeRowMenu, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeRowMenu(); });
 
     ['btn-close-detail', 'btn-close-detail-footer'].forEach(id => {
         const el = document.getElementById(id);
