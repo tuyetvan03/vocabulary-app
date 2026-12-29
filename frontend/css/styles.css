@@ -4443,22 +4443,30 @@ body.mobile-drawer-open {
     .output-header-bar {
         position: static;
         padding: 12px 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
         gap: 10px;
     }
 
     .result-info {
-        flex: 1;
+        order: 1;
+        flex: 1 1 auto;
         min-width: 0;
         gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
     }
 
     .result-info h2 {
-        font-size: 17px;
+        font-size: 18px;
         white-space: nowrap;
+        line-height: 1.2;
     }
 
     .view-mode-badge {
-        max-width: 150px;
+        max-width: 170px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -4467,6 +4475,8 @@ body.mobile-drawer-open {
     }
 
     .toolbar-actions {
+        order: 2;
+        flex: 0 0 auto;
         margin-left: auto;
         gap: 6px;
     }
@@ -4479,9 +4489,11 @@ body.mobile-drawer-open {
 
     .topbar-center-controls {
         order: 3;
+        flex: 0 0 100%;
         width: 100%;
         min-width: 0;
-        max-width: none;
+        max-width: 100%;
+        display: flex;
         flex-direction: column;
         align-items: stretch;
         gap: 8px;
@@ -4490,6 +4502,7 @@ body.mobile-drawer-open {
     .topbar-search {
         width: 100%;
         min-width: 0;
+        flex: none;
     }
 
     /* 16px font-size prevents iOS Safari auto-zoom on input focus */
@@ -4502,7 +4515,7 @@ body.mobile-drawer-open {
     .topbar-filter-group {
         width: 100%;
         display: grid;
-        grid-template-columns: 92px minmax(0, 1fr);
+        grid-template-columns: 94px minmax(0, 1fr);
         gap: 8px;
     }
 
@@ -4518,9 +4531,11 @@ body.mobile-drawer-open {
 
     .topbar-generate-btn {
         width: 100%;
+        min-width: 0;
         height: 44px;
         padding: 0 14px;
         font-size: 14.5px;
+        overflow: hidden;
     }
 
     /* Extra bottom padding so content clears fixed bottom tab bar */
