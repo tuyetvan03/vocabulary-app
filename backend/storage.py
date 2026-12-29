@@ -2,6 +2,7 @@
 
 import json
 import re
+import shutil
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -153,6 +154,37 @@ class LocalFileStore:
         with _LOCK:
             return len(self._load_users_list())
 
+    def list_all_users(self) -> List[Dict[str, Any]]:
+        with _LOCK:
+            return [dict(u) for u in self._load_users_list()]
+
+    def touch_user_login(self, user_id: str) -> None:
+        with _LOCK:
+            users = self._load_users_list()
+            changed = False
+            for u in users:
+                if str(u.get("id", "")) == str(user_id):
+                    u["last_login_at"] = _utc_now_iso()
+                    changed = True
+                    break
+            if changed:
+                self._save_users_list(users)
+
+    def delete_user_and_data(self, user_id: str) -> bool:
+        target = str(user_id or "").strip()
+        if not target:
+            return False
+        with _LOCK:
+            users = self._load_users_list()
+            remaining = [u for u in users if str(u.get("id", "")) != target]
+            if len(remaining) == len(users):
+                return False
+            self._save_users_list(remaining)
+            udir = self._user_dir(target)
+            if udir.exists():
+                shutil.rmtree(udir, ignore_errors=True)
+            return True
+
     def create_user(
         self,
         username: str,
@@ -292,6 +324,7 @@ class MongoStore:
             "password_hash": str(doc["password_hash"]),
             "role": str(doc.get("role", "user")),
             "created_at": str(doc.get("created_at", "")),
+            "last_login_at": str(doc.get("last_login_at", "")),
         }
 
     def get_user_by_username(self, username: str) -> Optional[Dict[str, Any]]:
@@ -308,6 +341,28 @@ class MongoStore:
 
     def list_users_count(self) -> int:
         return int(self._users.count_documents({}))
+
+    def list_all_users(self) -> List[Dict[str, Any]]:
+        docs = list(self._users.find({}).sort("created_at", 1))
+        return [self._doc_to_user(d) for d in docs if d]  # type: ignore
+
+    def touch_user_login(self, user_id: str) -> None:
+        self._users.update_one(
+            {"_id": str(user_id)},
+            {"$set": {"last_login_at": _utc_now_iso()}},
+        )
+
+    def delete_user_and_data(self, user_id: str) -> bool:
+        uid = str(user_id or "").strip()
+        if not uid:
+            return False
+        res = self._users.delete_one({"_id": uid})
+        if res.deleted_count == 0:
+            return False
+        self._folders.delete_many({"user_id": uid})
+        self._bookmarks.delete_one({"_id": uid})
+        self._notes.delete_one({"_id": uid})
+        return True
 
     def create_user(
         self,
@@ -463,6 +518,74 @@ def get_user_by_id(user_id: str) -> Optional[Dict[str, Any]]:
 
 def list_users_count() -> int:
     return get_store().list_users_count()
+
+
+def list_all_users() -> List[Dict[str, Any]]:
+    return get_store().list_all_users()
+
+
+def touch_user_login(user_id: str) -> None:
+    try:
+        get_store().touch_user_login(user_id)
+    except Exception:
+        pass
+
+
+def delete_user_and_data(user_id: str) -> bool:
+    return get_store().delete_user_and_data(user_id)
+
+
+def _count_star_breakdown(bookmarks: Dict[str, Any]) -> Dict[str, int]:
+    red = 0
+    yellow = 0
+    green = 0
+    for val in (bookmarks or {}).values():
+        s = str(val).lower().strip()
+        if s == "red":
+            red += 1
+        elif s == "yellow":
+            yellow += 1
+        elif s == "green":
+            green += 1
+    return {"red": red, "yellow": yellow, "green": green}
+
+
+def get_user_detailed_summary(user_id: str) -> Dict[str, Any]:
+    folders = load_user_folders(user_id).get("folders", [])
+    bookmarks = load_user_bookmarks(user_id)
+    notes = load_user_notes(user_id)
+    stats = _count_stats(folders, bookmarks, notes)
+    stars = _count_star_breakdown(bookmarks)
+    stats.update(stars)
+
+    folder_summaries = []
+    for f in folders:
+        if not isinstance(f, dict):
+            continue
+        lessons_info = []
+        folder_words = 0
+        for l in f.get("lessons", []) if isinstance(f.get("lessons"), list) else []:
+            if not isinstance(l, dict):
+                continue
+            wcount = len(l.get("words", [])) if isinstance(l.get("words"), list) else 0
+            folder_words += wcount
+            lessons_info.append({
+                "id": str(l.get("id", "")),
+                "name": str(l.get("name", "Chưa đặt tên")),
+                "words_count": wcount,
+            })
+        folder_summaries.append({
+            "id": str(f.get("id", "")),
+            "name": str(f.get("name", "Thư mục")),
+            "lessons_count": len(lessons_info),
+            "words_count": folder_words,
+            "lessons": lessons_info,
+        })
+
+    return {
+        "stats": stats,
+        "folders": folder_summaries,
+    }
 
 
 def create_user(username: str, display_name: str, password_hash: str, role: str = "user") -> Dict[str, Any]:

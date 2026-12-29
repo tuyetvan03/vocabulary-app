@@ -196,12 +196,22 @@ def build_clear_cookie(secure: bool = False) -> str:
     return "; ".join(parts)
 
 
+def is_admin_user(user: Optional[Dict[str, Any]]) -> bool:
+    if not user or not isinstance(user, dict):
+        return False
+    uname = str(user.get("username_lower") or user.get("username") or "").strip().lower()
+    role = str(user.get("role") or "").strip().lower()
+    return uname == "tuyetvan" and role in ("owner", "admin")
+
+
 def to_public_user(user: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "id": str(user["id"]),
         "username": str(user["username"]),
         "display_name": str(user.get("display_name") or user["username"]),
         "role": str(user.get("role", "user")),
+        "is_admin": is_admin_user(user),
         "created_at": user.get("created_at", ""),
+        "last_login_at": user.get("last_login_at", ""),
     }
 

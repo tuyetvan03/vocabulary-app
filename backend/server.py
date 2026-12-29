@@ -72,6 +72,8 @@ class VocabFlowHandler(SimpleHTTPRequestHandler):
             status_code, payload, extra_headers = api_result
             self._send_json(status_code, payload, extra_headers)
             return
+        if req_path in ("/admin", "/admin/"):
+            self.path = "/admin.html"
         super().do_GET()
 
     def do_POST(self):

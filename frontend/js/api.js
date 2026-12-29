@@ -174,6 +174,43 @@
                 method: 'POST',
                 body: JSON.stringify(backupData)
             });
+        },
+
+        // ---------- ADMIN-ONLY (tuyetvan OWNER) ----------
+        adminGetOverview() {
+            return requestJson(`/api/admin/overview?t=${Date.now()}`);
+        },
+
+        adminGetUserDetail(userId) {
+            return requestJson(`/api/admin/users/${encodeURIComponent(userId)}?t=${Date.now()}`);
+        },
+
+        adminCreateUser(username, displayName, password) {
+            return requestJson('/api/admin/create-user', {
+                method: 'POST',
+                body: JSON.stringify({
+                    username,
+                    display_name: displayName,
+                    password
+                })
+            });
+        },
+
+        adminResetPassword(userId, newPassword) {
+            return requestJson('/api/admin/reset-password', {
+                method: 'POST',
+                body: JSON.stringify({
+                    user_id: userId,
+                    new_password: newPassword
+                })
+            });
+        },
+
+        adminDeleteUser(userId) {
+            return requestJson('/api/admin/delete-user', {
+                method: 'POST',
+                body: JSON.stringify({ user_id: userId })
+            });
         }
     };
 

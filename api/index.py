@@ -123,6 +123,12 @@ class handler(BaseHTTPRequestHandler):
             self._write_json(*res)
             return
 
+        if req_path in ("/admin", "/admin/"):
+            admin_match = _resolve_static_file("/admin.html")
+            if admin_match is not None:
+                self._write_static(*admin_match)
+                return
+
         static_match = _resolve_static_file(req_path)
         if static_match is not None:
             self._write_static(*static_match)

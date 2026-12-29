@@ -8093,6 +8093,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (mAvatar) mAvatar.textContent = initials;
         if (mName) mName.textContent = displayName;
         if (mHandle) mHandle.textContent = handle;
+
+        const adminBtn = document.getElementById('btn-open-admin-page');
+        if (adminBtn) {
+            adminBtn.classList.toggle('hidden', !Boolean(user.is_admin));
+        }
     }
 
     function updateAccountModalStats() {
@@ -8151,6 +8156,8 @@ document.addEventListener('DOMContentLoaded', () => {
         resetWorkspaceMemory();
 
         if (accountModal) accountModal.classList.add('hidden');
+        const adminBtn = document.getElementById('btn-open-admin-page');
+        if (adminBtn) adminBtn.classList.add('hidden');
         if (studioLayout) studioLayout.classList.add('hidden');
         if (mobileNav) mobileNav.classList.add('hidden');
         if (authScreen) authScreen.classList.remove('hidden');

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0f766e">
+    <title>VocabFlow Admin — Quản Trị Tài Khoản Người Dùng</title>
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="css/styles.css?v=5.9">
+    <link rel="stylesheet" href="css/admin.css?v=1.0">
+</head>
+<body class="light-mode admin-body">
+    <!-- ================================================
+         ADMIN AUTH GATE (ONLY tuyetvan OWNER ALLOWED)
+         ================================================ -->
+    <section id="admin-gate" class="auth-screen">
+        <button type="button" id="btn-admin-gate-theme" class="theme-toggle-btn auth-theme-btn" title="Đổi Giao diện Sáng / Tối">
+            <i class="fa-solid fa-moon"></i> <span>Tối</span>
+        </button>
+
+        <div class="auth-card admin-gate-card">
+            <div class="auth-brand">
+                <div class="brand-icon auth-brand-icon admin-shield-icon"><i class="fa-solid fa-shield-halved"></i></div>
+                <div class="auth-brand-text">
+                    <h1>VocabFlow <span class="brand-cefr-pill">ADMIN</span></h1>
+                    <p>Khu vực quản trị dành riêng cho tài khoản chủ hệ thống</p>
+                </div>
+            </div>
+
+            <div id="admin-gate-denied" class="auth-error-box hidden" role="alert"></div>
+
+            <form id="admin-login-form" class="auth-form" autocomplete="on">
+                <div class="auth-field">
+                    <label for="admin-username">Tên đăng nhập quản trị</label>
+                    <div class="auth-input-wrap">
+                        <i class="fa-regular fa-user auth-input-icon"></i>
+                        <input type="text" id="admin-username" placeholder="tuyetvan" autocomplete="username" required>
+                    </div>
+                </div>
+
+                <div class="auth-field">
+                    <label for="admin-password">Mật khẩu quản trị</label>
+                    <div class="auth-input-wrap">
+                        <i class="fa-solid fa-lock auth-input-icon"></i>
+                        <input type="password" id="admin-password" placeholder="Nhập mật khẩu tài khoản tuyetvan" autocomplete="current-password" required>
+                        <button type="button" id="btn-toggle-admin-pw" class="auth-eye-btn" aria-label="Hiện/ẩn mật khẩu">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" id="btn-admin-login-submit" class="btn-primary auth-submit-btn">
+                    <i class="fa-solid fa-lock-open"></i> Xác thực vào trang Quản trị
+                </button>
+            </form>
+
+            <div class="admin-gate-footer">
+                <a href="/" class="admin-back-link">
+                    <i class="fa-solid fa-arrow-left"></i> Quay lại trang học từ vựng
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================
+         ADMIN DASHBOARD (VISIBLE ONLY TO tuyetvan)
+         ================================================ -->
+    <div id="admin-app" class="admin-app hidden">
+        <header class="admin-topbar">
+            <div class="admin-topbar-inner">
+                <div class="admin-brand-row">
+                    <div class="brand-icon admin-top-icon"><i class="fa-solid fa-shield-halved"></i></div>
+                    <div>
+                        <h1>VocabFlow <span class="brand-cefr-pill">ADMIN</span></h1>
+                        <p id="admin-subtitle">Theo dõi tài khoản &amp; thống kê học tập</p>
+                    </div>
+                </div>
+
+                <div class="admin-top-actions">
+                    <span id="admin-storage-pill" class="account-pill">
+                        <i class="fa-solid fa-database"></i> Đang tải...
+                    </span>
+                    <a href="/" class="tool-btn admin-link-btn">
+                        <i class="fa-solid fa-book-open"></i> <span>Trang học</span>
+                    </a>
+                    <button type="button" id="btn-admin-refresh" class="tool-btn" title="Tải lại dữ liệu">
+                        <i class="fa-solid fa-rotate"></i> <span>Làm mới</span>
+                    </button>
+                    <button type="button" id="btn-admin-theme" class="theme-toggle-btn" title="Đổi Sáng / Tối">
+                        <i class="fa-solid fa-moon"></i> <span>Tối</span>
+                    </button>
+                    <button type="button" id="btn-admin-logout" class="tool-btn danger-btn" title="Đăng xuất">
+                        <i class="fa-solid fa-right-from-bracket"></i> <span>Đăng xuất</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="admin-main">
+            <!-- 4 KPI Overview Cards -->
+            <section class="admin-kpi-grid" aria-label="Thống kê tổng quan">
+                <div class="admin-kpi-card">
+                    <div class="kpi-icon tone-teal"><i class="fa-solid fa-users"></i></div>
+                    <div class="kpi-body">
+                        <span class="kpi-label">Tổng tài khoản</span>
+                        <strong id="kpi-users" class="kpi-value">0</strong>
+                    </div>
+                </div>
+                <div class="admin-kpi-card">
+                    <div class="kpi-icon tone-blue"><i class="fa-solid fa-book"></i></div>
+                    <div class="kpi-body">
+                        <span class="kpi-label">Tổng từ vựng</span>
+                        <strong id="kpi-words" class="kpi-value">0</strong>
+                    </div>
+                </div>
+                <div class="admin-kpi-card">
+                    <div class="kpi-icon tone-amber"><i class="fa-solid fa-star"></i></div>
+                    <div class="kpi-body">
+                        <span class="kpi-label">Tổng từ gắn sao</span>
+                        <strong id="kpi-bookmarks" class="kpi-value">0</strong>
+                    </div>
+                </div>
+                <div class="admin-kpi-card">
+                    <div class="kpi-icon tone-purple"><i class="fa-solid fa-folder-tree"></i></div>
+                    <div class="kpi-body">
+                        <span class="kpi-label">Thư mục · Bài học · Ghi chú</span>
+                        <strong id="kpi-structure" class="kpi-value">0 · 0 · 0</strong>
+                    </div>
+                </div>
+            </section>
+
+            <!-- User Management Panel -->
+            <section class="admin-panel">
+                <div class="admin-panel-header">
+                    <div>
+                        <h2>Danh sách tài khoản người dùng</h2>
+                        <p id="admin-users-count-note">Đang tải danh sách...</p>
+                    </div>
+                    <div class="admin-panel-controls">
+                        <div class="search-input-wrapper admin-search-wrap">
+                            <i class="fa-solid fa-magnifying-glass search-lead-icon"></i>
+                            <input type="text" id="admin-user-search" placeholder="Tìm theo tên đăng nhập hoặc tên hiển thị...">
+                        </div>
+                        <button type="button" id="btn-open-create-user" class="btn-primary admin-create-btn">
+                            <i class="fa-solid fa-user-plus"></i> Tạo tài khoản mới
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Desktop Table + Mobile Card List -->
+                <div class="admin-table-wrap">
+                    <table class="vocab-table admin-users-table">
+                        <thead>
+                            <tr>
+                                <th>Tài khoản</th>
+                                <th>Thư mục / Bài học</th>
+                                <th>Từ vựng</th>
+                                <th>Phân loại sao</th>
+                                <th>Ghi chú</th>
+                                <th>Hoạt động</th>
+                                <th style="text-align: right;">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-users-tbody"></tbody>
+                    </table>
+                </div>
+
+                <div id="admin-users-cards" class="admin-mobile-cards"></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modal 1: Chi tiết tài khoản -->
+    <div id="modal-admin-detail" class="modal-overlay hidden">
+        <div class="modal-card admin-detail-modal">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i class="fa-solid fa-chart-pie"></i> <span id="detail-modal-title">Chi tiết tài khoản</span>
+                </div>
+                <button type="button" class="btn-modal-close" id="btn-close-detail" aria-label="Đóng">&times;</button>
+            </div>
+            <div id="detail-modal-body" class="modal-body admin-detail-body"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn-primary-sm" id="btn-close-detail-footer">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: Tạo tài khoản mới -->
+    <div id="modal-admin-create" class="modal-overlay hidden">
+        <div class="modal-card admin-small-modal">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i class="fa-solid fa-user-plus"></i> Tạo tài khoản trống mới
+                </div>
+                <button type="button" class="btn-modal-close" id="btn-close-create" aria-label="Đóng">&times;</button>
+            </div>
+            <form id="admin-create-form">
+                <div class="modal-body admin-form-body">
+                    <div id="admin-create-err" class="auth-error-box hidden"></div>
+                    <div class="auth-field">
+                        <label for="new-u-username">Tên đăng nhập (không dấu, không khoảng trắng)</label>
+                        <input type="text" id="new-u-username" class="account-input" placeholder="Ví dụ: hocvien01" required minlength="3" maxlength="32">
+                    </div>
+                    <div class="auth-field">
+                        <label for="new-u-display">Tên hiển thị (tùy chọn)</label>
+                        <input type="text" id="new-u-display" class="account-input" placeholder="Ví dụ: Minh Anh" maxlength="48">
+                    </div>
+                    <div class="auth-field">
+                        <label for="new-u-password">Mật khẩu ban đầu (tối thiểu 6 ký tự)</label>
+                        <input type="text" id="new-u-password" class="account-input" placeholder="Nhập mật khẩu ban đầu" required minlength="6">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="tool-btn" id="btn-cancel-create">Hủy</button>
+                    <button type="submit" class="btn-primary-sm" id="btn-submit-create"><i class="fa-solid fa-check"></i> Tạo tài khoản</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 3: Đặt lại mật khẩu -->
+    <div id="modal-admin-reset-pw" class="modal-overlay hidden">
+        <div class="modal-card admin-small-modal">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i class="fa-solid fa-key"></i> Đặt lại mật khẩu
+                </div>
+                <button type="button" class="btn-modal-close" id="btn-close-reset-pw" aria-label="Đóng">&times;</button>
+            </div>
+            <form id="admin-reset-pw-form">
+                <div class="modal-body admin-form-body">
+                    <p id="reset-pw-target-label" class="account-section-desc"></p>
+                    <div id="admin-reset-err" class="auth-error-box hidden"></div>
+                    <div class="auth-field">
+                        <label for="reset-pw-input">Mật khẩu mới (tối thiểu 6 ký tự)</label>
+                        <input type="text" id="reset-pw-input" class="account-input" placeholder="Nhập mật khẩu mới" required minlength="6">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="tool-btn" id="btn-cancel-reset-pw">Hủy</button>
+                    <button type="submit" class="btn-primary-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu mật khẩu mới</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="toast hidden">
+        <i class="fa-solid fa-circle-check"></i> <span id="toast-msg">Thành công!</span>
+    </div>
+
+    <script src="js/api.js?v=5.1"></script>
+    <script src="js/admin.js?v=1.0"></script>
+</body>
+</html>
