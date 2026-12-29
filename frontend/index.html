@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="css/styles.css?v=5.6">
+    <link rel="stylesheet" href="css/styles.css?v=5.7">
     <!-- Third party libraries for docx and image OCR -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.js"></script>
@@ -292,8 +292,10 @@
                     <button type="button" id="btn-open-sidebar" class="sidebar-open-btn" title="Mở thanh điều khiển" aria-label="Mở thanh điều khiển">
                         <i class="fa-solid fa-bars"></i>
                     </button>
-                    <h2><span id="result-count">10</span> từ vựng</h2>
-                    <span class="view-mode-badge" id="current-filter-badge" title="Nhấp để quay lại xem tất cả từ">Nhóm: Tất cả</span>
+                    <div class="result-title-stack">
+                        <h2><span id="result-count">10</span> từ vựng</h2>
+                        <span class="view-mode-badge" id="current-filter-badge" title="Nhấp để quay lại xem tất cả từ">Nhóm: Tất cả</span>
+                    </div>
                 </div>
 
                 <!-- Centered Search + Enlarged Count & Random Generate Controls -->
@@ -317,11 +319,11 @@
 
                 <div class="toolbar-actions">
                     <div class="export-btns">
-                        <button type="button" class="tool-btn danger-btn hidden" id="btn-clear-bookmarks" title="Xóa đánh dấu nhóm sao đang chọn">
-                            <i class="fa-solid fa-trash-can"></i> Bỏ đánh dấu
+                        <button type="button" class="tool-btn danger-btn hidden" id="btn-clear-bookmarks" title="Xóa đánh dấu nhóm sao đang chọn" aria-label="Bỏ đánh dấu">
+                            <i class="fa-solid fa-trash-can"></i> <span class="toolbar-btn-label">Bỏ đánh dấu</span>
                         </button>
-                        <button type="button" class="tool-btn" id="btn-copy" title="Sao chép danh sách">
-                            <i class="fa-regular fa-copy"></i> Sao chép
+                        <button type="button" class="tool-btn" id="btn-copy" title="Sao chép danh sách" aria-label="Sao chép">
+                            <i class="fa-regular fa-copy"></i> <span class="toolbar-btn-label">Sao chép</span>
                         </button>
                     </div>
                 </div>

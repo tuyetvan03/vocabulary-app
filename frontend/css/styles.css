@@ -1241,6 +1241,14 @@ body:not(.light-mode) .output-header-bar {
     flex-wrap: wrap;
 }
 
+.result-title-stack {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
 .sidebar-open-btn {
     display: none;
     width: 34px;
@@ -4439,7 +4447,7 @@ body.mobile-drawer-open {
         min-height: 100dvh;
     }
 
-    /* Non-sticky compact topbar on phones so full screen goes to studying */
+    /* Non-sticky clean native app topbar on phones */
     .output-header-bar {
         position: static;
         padding: 12px 14px;
@@ -4447,44 +4455,71 @@ body.mobile-drawer-open {
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
+        row-gap: 10px;
+        column-gap: 8px;
     }
 
     .result-info {
         order: 1;
-        flex: 1 1 auto;
+        flex: 1 1 0;
         min-width: 0;
-        gap: 8px;
-        flex-wrap: wrap;
+        gap: 10px;
+        flex-wrap: nowrap;
         align-items: center;
     }
 
+    .result-title-stack {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        min-width: 0;
+        flex: 1;
+    }
+
     .result-info h2 {
-        font-size: 18px;
+        font-size: 17.5px;
         white-space: nowrap;
         line-height: 1.2;
     }
 
     .view-mode-badge {
-        max-width: 170px;
+        max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: 11.5px;
-        padding: 3px 9px;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 0;
+        border: none;
+        background: transparent;
+        border-radius: 0;
+        color: var(--text-muted);
+        line-height: 1.3;
     }
 
     .toolbar-actions {
         order: 2;
         flex: 0 0 auto;
-        margin-left: auto;
+        margin-left: 0;
         gap: 6px;
     }
 
+    .toolbar-actions .export-btns {
+        gap: 6px;
+    }
+
+    .toolbar-actions .toolbar-btn-label {
+        display: none;
+    }
+
     .toolbar-actions .tool-btn {
-        height: 36px;
-        padding: 0 11px;
-        font-size: 12.5px;
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        border-radius: 10px;
+        font-size: 15px;
+        justify-content: center;
     }
 
     .topbar-center-controls {
