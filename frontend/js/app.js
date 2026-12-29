@@ -6097,6 +6097,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         activeViewMode = mode;
 
+        document.body.classList.toggle('mode-quiz', mode === 'quiz');
+
         btnViewCards.classList.remove('active');
 
         if (btnViewFlipgrid) btnViewFlipgrid.classList.remove('active');

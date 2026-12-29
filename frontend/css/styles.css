@@ -4779,167 +4779,209 @@ body.mobile-drawer-open {
         font-size: 13.5px;
     }
 
-    /* Quiz Mode on Phone */
+    /* In Quiz mode on phones, hide search/generate bar so the full quiz fits cleanly on 1 screen */
+    body.mode-quiz .topbar-center-controls {
+        display: none;
+    }
+
+    body.mode-quiz .output-header-bar {
+        padding: 10px 14px;
+    }
+
+    /* Quiz Mode on Phone — Clean, Compact, Zero Floating Overlap */
     .quiz-container {
-        gap: 12px;
+        gap: 10px;
     }
 
     .quiz-header-card {
-        padding: 12px 14px;
+        padding: 10px 12px;
         border-radius: 16px;
-        gap: 10px;
+        gap: 8px;
     }
 
     .quiz-compact-bar {
         gap: 8px;
+        align-items: center;
     }
 
     .quiz-compact-left {
         gap: 6px;
+        flex: 1 1 auto;
     }
 
     .quiz-progress-pill,
     .quiz-stat-pill {
-        font-size: 12.5px;
-        padding: 4px 10px;
+        font-size: 12px;
+        padding: 4px 9px;
     }
 
     .quiz-config-summary {
-        font-size: 12px;
-        width: 100%;
+        display: none;
     }
 
     .quiz-compact-actions {
         width: 100%;
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
         gap: 6px;
     }
 
     .quiz-compact-actions .tool-btn-sm {
-        flex: 1;
-        height: 36px;
-        font-size: 12.5px;
+        height: 34px;
+        padding: 0 8px;
+        font-size: 12px;
+        justify-content: center;
+    }
+
+    .quiz-setup-drawer {
+        padding-top: 8px;
     }
 
     .quiz-setup {
         grid-template-columns: 1fr;
-        gap: 10px;
+        gap: 8px;
+    }
+
+    .quiz-setup-group label {
+        font-size: 11px;
     }
 
     .quiz-select {
-        height: 44px;
-        font-size: 16px;
+        height: 40px;
+        font-size: 15px;
     }
 
     .quiz-start-btn {
         width: 100%;
-        height: 46px;
+        height: 42px;
+        font-size: 14px;
     }
 
     .quiz-question-box {
-        padding: 18px 14px 16px;
-        border-radius: 20px;
-        gap: 14px;
+        padding: 16px 14px 14px;
+        border-radius: 18px;
+        gap: 12px;
+    }
+
+    .question-header {
+        gap: 8px;
     }
 
     .question-tag,
     .question-pos {
-        font-size: 12px;
-        padding: 5px 11px;
+        font-size: 11.5px;
+        padding: 4px 10px;
     }
 
     .quiz-q-star-btn {
-        width: 40px;
-        height: 40px;
-        font-size: 18px;
+        width: 36px;
+        height: 36px;
+        font-size: 17px;
     }
 
     .question-title {
-        font-size: clamp(24px, 7.2vw, 34px);
+        font-size: clamp(24px, 7vw, 32px);
+        line-height: 1.2;
     }
 
     .question-subtext {
-        font-size: 14.5px;
+        font-size: 13.5px;
     }
 
     .quiz-speak-btn {
         width: 100%;
         justify-content: center;
-        height: 52px;
-        padding: 0 18px;
-        font-size: 16px;
-        border-radius: 13px;
+        height: 48px;
+        padding: 0 16px;
+        font-size: 15px;
+        border-radius: 12px;
     }
 
     .options-grid {
         grid-template-columns: 1fr;
-        gap: 10px;
-        margin-top: 2px;
+        gap: 8px;
+        margin-top: 0;
     }
 
     .option-card {
-        min-height: 58px;
-        padding: 13px 14px;
-        font-size: 16px;
-        gap: 12px;
-        border-radius: 13px;
+        min-height: 50px;
+        padding: 10px 12px;
+        font-size: 15.5px;
+        gap: 11px;
+        border-radius: 12px;
+        border-width: 1.5px;
     }
 
     .opt-letter {
-        width: 34px;
-        height: 34px;
-        font-size: 14px;
-        border-radius: 9px;
+        width: 30px;
+        height: 30px;
+        font-size: 13px;
+        border-radius: 8px;
     }
 
     .typing-input-wrapper {
         flex-direction: column;
         align-items: stretch;
-        gap: 10px;
+        gap: 8px;
     }
 
     .typing-icon {
-        top: 16px;
-        left: 15px;
-        font-size: 17px;
+        top: 15px;
+        left: 14px;
+        font-size: 16px;
     }
 
     .quiz-typing-input {
-        height: 52px;
+        height: 48px;
         font-size: 16px;
-        padding: 0 16px 0 46px;
-        border-radius: 13px;
+        padding: 0 14px 0 44px;
+        border-radius: 12px;
     }
 
     .btn-submit-typing {
         width: 100%;
-        height: 48px;
-        padding: 0 18px;
-        font-size: 15.5px;
-        border-radius: 13px;
+        height: 44px;
+        padding: 0 16px;
+        font-size: 15px;
+        border-radius: 12px;
     }
 
+    /* Static clean footer right below options on mobile — NEVER overlaps options B/C/D! */
     .question-feedback {
-        bottom: calc(74px + env(safe-area-inset-bottom));
-        padding: 12px 14px;
+        position: static;
+        bottom: auto;
+        margin-top: 4px;
+        padding: 12px 0 2px;
         min-height: auto;
         gap: 10px;
-        border-radius: 14px;
+        background: transparent;
+        border: none;
+        border-top: 1px solid var(--border-subtle);
+        border-radius: 0;
+        box-shadow: none;
     }
 
-    .feedback-msg,
+    /* Hide desktop keyboard-shortcut hint ("phím 1-4 • Enter") on touchscreens */
     .feedback-msg.is-idle {
+        display: none;
+    }
+
+    .feedback-msg {
+        display: block;
         font-size: 13.5px;
+        line-height: 1.45;
         min-width: 0;
         width: 100%;
+        padding: 9px 12px;
+        border-radius: 10px;
+        background: var(--bg-well);
     }
 
     .quiz-nav-btns {
         width: 100%;
         margin-left: 0;
         display: grid;
-        grid-template-columns: 1fr 1.25fr;
+        grid-template-columns: 1fr 1.2fr;
         gap: 8px;
     }
 
