@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="css/styles.css?v=5.9">
+    <link rel="stylesheet" href="css/styles.css?v=6.0">
     <!-- Third party libraries for docx and image OCR -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.js"></script>
@@ -255,16 +255,8 @@
                 </section>
             </div>
 
-            <!-- Pinned Sidebar Footer: Owner Admin Shortcut + User Account Card + Status + Theme -->
+            <!-- Pinned Sidebar Footer: Unified Sleek Account & Utility Dock -->
             <div class="sidebar-footer-stack">
-                <a id="btn-open-admin-page" href="/admin" class="sidebar-admin-btn hidden" title="Mở trang Quản trị hệ thống (chỉ dành cho tuyetvan)">
-                    <span class="sidebar-admin-left">
-                        <i class="fa-solid fa-shield-halved"></i>
-                        <span>Trang Quản Trị (Admin)</span>
-                    </span>
-                    <i class="fa-solid fa-arrow-up-right-from-square sidebar-admin-ext"></i>
-                </a>
-
                 <div class="sidebar-user-card">
                     <button type="button" id="btn-open-account-modal" class="sidebar-user-main" title="Quản lý tài khoản, sao lưu & đổi mật khẩu">
                         <span id="sidebar-user-avatar" class="sidebar-user-avatar">TV</span>
@@ -272,7 +264,7 @@
                             <strong id="sidebar-user-name">Tài khoản</strong>
                             <small id="sidebar-user-handle">@username</small>
                         </span>
-                        <i class="fa-solid fa-gear sidebar-user-gear"></i>
+                        <span class="sidebar-user-gear" aria-hidden="true"><i class="fa-solid fa-sliders"></i></span>
                     </button>
                     <button type="button" id="btn-quick-logout" class="sidebar-logout-btn" title="Đăng xuất tài khoản" aria-label="Đăng xuất">
                         <i class="fa-solid fa-right-from-bracket"></i>
@@ -283,9 +275,15 @@
                     <span id="api-status-badge" class="api-status-badge" title="Trạng thái kết nối Backend API">
                         <span class="status-dot"></span> Đang kết nối...
                     </span>
-                    <button type="button" id="btn-toggle-theme" class="theme-toggle-btn" title="Chuyển Giao diện Sáng / Tối">
-                        <i class="fa-solid fa-sun"></i> <span id="theme-btn-text">Sáng</span>
-                    </button>
+                    <div class="sidebar-footer-pills">
+                        <a id="btn-open-admin-page" href="/admin" class="sidebar-admin-btn hidden" title="Mở trang Quản trị hệ thống (chỉ dành cho tuyetvan)">
+                            <i class="fa-solid fa-shield-halved"></i>
+                            <span>Quản trị</span>
+                        </a>
+                        <button type="button" id="btn-toggle-theme" class="theme-toggle-btn" title="Chuyển Giao diện Sáng / Tối">
+                            <i class="fa-solid fa-sun"></i> <span id="theme-btn-text">Sáng</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </aside>
