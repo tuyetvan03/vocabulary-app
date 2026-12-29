@@ -1,0 +1,19 @@
+{
+  "name": "VocabFlow CEFR — Học Từ Vựng Thông Minh",
+  "short_name": "VocabFlow",
+  "description": "Không gian học từ vựng tiếng Anh thông minh với Thẻ, Thẻ Lật, Lật Thẻ và Kiểm Tra.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f3ee",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
+

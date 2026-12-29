@@ -6,6 +6,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
+    // Authenticated user state (per-account isolation)
+
+    let currentUser = null;
+
+    let currentStorageMode = 'local';
+
+    function getScopedStorageKey(baseKey) {
+        if (currentUser && currentUser.id) {
+            return `vf_u_${currentUser.id}_${baseKey}`;
+        }
+        return baseKey;
+    }
+
     // App state
 
     let activeLevel = 'ALL';
@@ -17,6 +30,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let flashcardIndex = 0;
 
     let flashcardDirection = localStorage.getItem('flashcard_direction') || 'EN_TO_VI';
+
+    let flipGridDirection = localStorage.getItem('flipgrid_direction') || 'EN_TO_VI';
 
 
 
@@ -34,30 +49,56 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-    // Bookmarks (Set of word IDs as Strings)
+    // Bookmarks & 4-level Star Classification (Map: wordKey -> 'green' | 'yellow' | 'red')
+    // Levels: none (Đã nhớ - không màu), green (Hơi khó nhớ - xanh lá), yellow (Nửa nhớ nửa quên - vàng), red (Rất khó nhớ - đỏ)
+    const VALID_STAR_LEVELS = new Set(['green', 'yellow', 'red']);
+    const STAR_META = {
+        none: { label: 'Đã nhớ', shortLabel: 'Đã nhớ', colorDesc: 'Không màu', icon: '☆' },
+        green: { label: 'Hơi khó nhớ', shortLabel: 'Hơi khó nhớ', colorDesc: 'Sao xanh lá', icon: '🟢' },
+        yellow: { label: 'Nửa nhớ nửa quên', shortLabel: 'Nửa nhớ nửa quên', colorDesc: 'Sao xanh dương', icon: '🔵' },
+        red: { label: 'Rất khó nhớ', shortLabel: 'Rất khó nhớ', colorDesc: 'Sao đỏ', icon: '🔴' }
+    };
 
-    let bookmarks = new Set();
+    let bookmarkLevels = new Map();
+    let activeStarPopover = null; // { itemOrId, wordLabel, anchorBtn }
+
+    function parseBookmarksDataIntoMap(parsed, targetMap = bookmarkLevels) {
+        if (!parsed) return;
+        if (Array.isArray(parsed)) {
+            parsed.forEach(x => {
+                if (x !== undefined && x !== null && String(x).trim() !== '') {
+                    const key = String(x).trim();
+                    if (!targetMap.has(key)) {
+                        targetMap.set(key, 'green');
+                    }
+                }
+            });
+        } else if (typeof parsed === 'object') {
+            Object.entries(parsed).forEach(([k, v]) => {
+                const key = String(k).trim();
+                const lvl = String(v || '').trim().toLowerCase();
+                if (key && VALID_STAR_LEVELS.has(lvl)) {
+                    targetMap.set(key, lvl);
+                }
+            });
+        }
+    }
+
+    function migrateExistingYellowStarsToGreenOnce() {
+        // Migration already completed and persisted in backend/data/bookmarks.json
+        return false;
+    }
+
+    let didMigrateYellowToGreen = false;
 
     try {
-
         const savedStars = localStorage.getItem('oxford5000_bookmarks');
-
         if (savedStars) {
-
-            const parsed = JSON.parse(savedStars);
-
-            if (Array.isArray(parsed)) {
-
-                bookmarks = new Set(parsed.map(x => String(x).trim()));
-
-            }
-
+            parseBookmarksDataIntoMap(JSON.parse(savedStars), bookmarkLevels);
         }
-
+        didMigrateYellowToGreen = migrateExistingYellowStarsToGreenOnce();
     } catch (e) {
-
         console.error('Lỗi đọc localStorage bookmarks:', e);
-
     }
 
 
@@ -130,6 +171,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const btnViewCards = document.getElementById('btn-view-cards');
 
+    const btnViewFlipgrid = document.getElementById('btn-view-flipgrid');
+
     const btnViewTable = document.getElementById('btn-view-table');
 
     const btnViewFlashcard = document.getElementById('btn-view-flashcard');
@@ -139,6 +182,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
     const viewCardsContainer = document.getElementById('view-cards-container');
+
+    const viewFlipgridContainer = document.getElementById('view-flipgrid-container');
+
+    const flipgridCards = document.getElementById('flipgrid-cards');
+
+    const fgDirEnViBtn = document.getElementById('fg-dir-en-vi');
+
+    const fgDirViEnBtn = document.getElementById('fg-dir-vi-en');
+
+    const btnFlipgridRevealAll = document.getElementById('btn-flipgrid-reveal-all');
+
+    const btnFlipgridHideAll = document.getElementById('btn-flipgrid-hide-all');
 
     const viewTableContainer = document.getElementById('view-table-container');
 
@@ -222,6 +277,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const btnQuizRetryHeader = document.getElementById('btn-quiz-retry-header');
 
+    const btnToggleQuizSettings = document.getElementById('btn-toggle-quiz-settings');
+
+    const quizSetupDrawer = document.getElementById('quiz-setup-drawer');
+
+    const quizSummaryBadge = document.getElementById('quiz-summary-badge');
+
+    const btnQuizFinishEarly = document.getElementById('btn-quiz-finish-early');
+
+    const quizExamAnsweredPill = document.getElementById('quiz-exam-answered-pill');
+
+    const quizExamAnsweredCount = document.getElementById('quiz-exam-answered-count');
+
+    const quizExamTotalCount = document.getElementById('quiz-exam-total-count');
+
 
 
     const quizProgressBarContainer = document.getElementById('quiz-progress-bar-container');
@@ -245,6 +314,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const qTag = document.getElementById('q-tag');
 
     const qPos = document.getElementById('q-pos');
+
+    const quizQStarBtn = document.getElementById('quiz-q-star-btn');
+
+    const starColorPopover = document.getElementById('star-color-popover');
+
+    const starPopoverWord = document.getElementById('star-popover-word');
+
+    const countAllWords = document.getElementById('count-all-words');
+
+    const countStarAll = document.getElementById('count-star-all');
+
+    const countStarRed = document.getElementById('count-star-red');
+
+    const countStarYellow = document.getElementById('count-star-yellow');
+
+    const countStarGreen = document.getElementById('count-star-green');
+
+    const countStarNone = document.getElementById('count-star-none');
 
     const qTitle = document.getElementById('q-title');
 
@@ -556,61 +643,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-    function buildDefaultOxfordFolder() {
-
-        const allWords = getOxford5000RawData();
-
-        if (!allWords || allWords.length === 0) return null;
-
-
-
-        return {
-
-            id: 'folder_oxford',
-
-            name: '📚 Bộ từ vựng chuẩn Oxford 5000',
-
-            description: 'Bộ từ vựng chuẩn Oxford 5000 kèm nghĩa Tiếng Việt',
-
-            icon: 'fa-book-atlas',
-
-            isDefault: false,
-
-            lessons: [
-
-                {
-
-                    id: 'oxford_all',
-
-                    folderId: 'folder_oxford',
-
-                    name: 'Oxford 5000 - Tất cả từ vựng',
-
-                    description: `Tổng hợp tất cả ${allWords.length} từ vựng Oxford 5000`,
-
-                    isDefault: false,
-
-                    words: allWords
-
-                }
-
-            ]
-
-        };
-
-    }
-
-
-
     function sanitizeUserFolders(folders) {
 
         if (!Array.isArray(folders)) return [];
 
-        return folders.map(f => {
+        return folders
+            .filter(f => f && f.id !== 'folder_oxford')
+            .map(f => {
 
             const lessons = Array.isArray(f.lessons)
 
-                ? f.lessons.map(l => {
+                ? f.lessons
+                    .filter(l => l && l.id !== 'oxford_all')
+                    .map(l => {
 
                     if (Array.isArray(l.words)) {
 
@@ -656,31 +701,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-        let oxfordFolder = userFolders.find(f => f.id === 'folder_oxford');
+        const validLessonIds = new Set();
 
-        const defaultOxford = buildDefaultOxfordFolder();
+        userFolders.forEach(f => {
 
+            if (Array.isArray(f.lessons)) {
 
+                f.lessons.forEach(l => {
 
-        if (defaultOxford) {
+                    if (l && l.id) validLessonIds.add(l.id);
 
-            if (!oxfordFolder) {
-
-                userFolders.unshift(defaultOxford);
-
-                oxfordFolder = defaultOxford;
-
-            } else {
-
-                const allLesson = oxfordFolder.lessons ? oxfordFolder.lessons.find(l => l.id === 'oxford_all') : null;
-
-                if (!allLesson || !allLesson.words || allLesson.words.length === 0) {
-
-                    oxfordFolder.lessons = defaultOxford.lessons;
-
-                }
+                });
 
             }
+
+        });
+
+
+
+        selectedLessonIds = (selectedLessonIds || []).filter(id => validLessonIds.has(id));
+
+        if (activeLessonId && !validLessonIds.has(activeLessonId)) {
+
+            activeLessonId = selectedLessonIds.length > 0 ? selectedLessonIds[0] : null;
 
         }
 
@@ -688,11 +731,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let currentFolder = userFolders.find(f => f.id === selectedFolderId);
 
-        if (!currentFolder && userFolders.length > 0) {
+        if (!currentFolder) {
 
-            selectedFolderId = userFolders[0].id;
+            selectedFolderId = userFolders.length > 0 ? userFolders[0].id : null;
 
-            currentFolder = userFolders[0];
+            currentFolder = userFolders.length > 0 ? userFolders[0] : null;
 
         }
 
@@ -700,15 +743,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!selectedLessonIds || selectedLessonIds.length === 0) {
 
-            if (oxfordFolder && oxfordFolder.lessons && oxfordFolder.lessons.length > 0) {
-
-                selectedLessonIds = [oxfordFolder.lessons[0].id];
-
-                activeLessonId = oxfordFolder.lessons[0].id;
-
-                selectedFolderId = oxfordFolder.id;
-
-            } else if (currentFolder && currentFolder.lessons && currentFolder.lessons.length > 0) {
+            if (currentFolder && currentFolder.lessons && currentFolder.lessons.length > 0) {
 
                 selectedLessonIds = [currentFolder.lessons[0].id];
 
@@ -836,7 +871,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             userFolders = sanitizeUserFolders(userFolders);
 
-            localStorage.setItem('user_vocab_folders_v1', JSON.stringify(userFolders));
+            if (currentUser && currentUser.id) {
+
+                localStorage.setItem(getScopedStorageKey('folders'), JSON.stringify(userFolders));
+
+            }
 
         } catch (e) {
 
@@ -852,17 +891,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         saveFoldersToLocalOnly();
 
-        const payload = { folders: userFolders };
+        if (window.VocabAPI && currentUser) {
 
-        fetch('/api/save-folders', {
+            window.VocabAPI.saveFolders(userFolders)
 
-            method: 'POST',
+                .catch(err => console.log('Đã lưu local (Backend offline):', err));
 
-            headers: { 'Content-Type': 'application/json' },
-
-            body: JSON.stringify(payload)
-
-        }).catch(err => console.log('Đã lưu local (Server offline/GitHub Pages):', err));
+        }
 
     }
 
@@ -894,6 +929,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     userFolders = localFolders;
 
+                    if (localFolders.length !== parsed.length) {
+
+                        saveFoldersToLocalOnly();
+
+                    }
+
                 }
 
             }
@@ -906,7 +947,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-        const updateFromDiskData = (foldersData, isServer = false) => {
+        const updateFromDiskData = (foldersData) => {
 
             if (!Array.isArray(foldersData) || foldersData.length === 0) return;
 
@@ -940,7 +981,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-        // 1. First priority: JS script tag data (works natively on file:// protocol without CORS restriction)
+        // 1. Offline script snapshot fallback (works even on file://)
 
         if (typeof window !== 'undefined' && window.USER_FOLDERS_DATA && Array.isArray(window.USER_FOLDERS_DATA.folders)) {
 
@@ -950,13 +991,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-        const timestamp = Date.now();
+        // 2. Primary source: Backend REST API (/api/folders)
+
+        const fetchFoldersPromise = window.VocabAPI
+
+            ? window.VocabAPI.loadFolders()
+
+            : Promise.reject('VocabAPI unavailable');
 
 
 
-        fetch(`/api/load-folders?t=${timestamp}`, { cache: 'no-store' })
-
-            .then(res => res.ok ? res.json() : Promise.reject('API 404'))
+        fetchFoldersPromise
 
             .then(data => {
 
@@ -964,41 +1009,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     updateFromDiskData(data.folders);
 
-                } else {
+                } else if (localFolders && localFolders.length > 0 && window.VocabAPI) {
 
-                    return fetch(`user_folders.json?t=${timestamp}`, { cache: 'no-store' })
+                    // Auto-sync existing browser folders into backend/data/user_folders.json
 
-                        .then(res => res.ok ? res.json() : null)
-
-                        .then(diskData => {
-
-                            if (diskData && Array.isArray(diskData.folders)) {
-
-                                updateFromDiskData(diskData.folders);
-
-                            }
-
-                        });
+                    window.VocabAPI.saveFolders(localFolders).catch(() => {});
 
                 }
 
             })
 
-            .catch(() => {
+            .catch(err => {
 
-                return fetch(`user_folders.json?t=${timestamp}`, { cache: 'no-store' })
-
-                    .then(res => res.ok ? res.json() : null)
-
-                    .then(diskData => {
-
-                        if (diskData && Array.isArray(diskData.folders)) {
-
-                            updateFromDiskData(diskData.folders);
-
-                        }
-
-                    });
+                console.log('Backend folders load skipped (offline mode):', err);
 
             })
 
@@ -1040,7 +1063,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
 
-            localStorage.setItem('user_vocab_notes_v1', JSON.stringify(userNotes));
+            if (currentUser && currentUser.id) {
+
+                localStorage.setItem(getScopedStorageKey('notes'), JSON.stringify(userNotes));
+
+            }
 
         } catch (e) {
 
@@ -1056,15 +1083,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         saveNotesToLocalOnly();
 
-        fetch('/api/save-notes', {
+        if (window.VocabAPI && currentUser) {
 
-            method: 'POST',
+            window.VocabAPI.saveNotes(userNotes)
 
-            headers: { 'Content-Type': 'application/json' },
+                .catch(e => console.log('Notes saved local only:', e));
 
-            body: JSON.stringify({ notes: userNotes })
-
-        }).catch(e => console.log('Notes saved local only:', e));
+        }
 
     }
 
@@ -1090,23 +1115,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-        fetch('/api/load-notes')
+        if (window.VocabAPI) {
 
-            .then(res => res.ok ? res.json() : null)
+            window.VocabAPI.loadNotes()
 
-            .then(data => {
+                .then(data => {
 
-                if (data && data.notes && typeof data.notes === 'object') {
+                    if (data && data.notes && typeof data.notes === 'object') {
 
-                    userNotes = { ...data.notes, ...userNotes };
+                        userNotes = { ...data.notes, ...userNotes };
 
-                    saveNotesToLocalOnly();
+                        saveNotesToLocalOnly();
 
-                }
+                        renderCardsView();
 
-            })
+                        renderFlipGridView();
 
-            .catch(e => console.log('Notes disk sync skipped:', e));
+                        renderTableView();
+
+                        updateFlashcardView();
+
+                    }
+
+                })
+
+                .catch(e => console.log('Notes backend sync skipped:', e));
+
+        }
 
     }
 
@@ -1162,7 +1197,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             userNotes[noteKey] = text;
 
-            showToast(`ðŸ“ Đã lưu ghi chú cho từ "${currentNoteWordObj.word}"!`);
+            showToast(`📝 Đã lưu ghi chú cho từ "${currentNoteWordObj.word}"!`);
 
         } else {
 
@@ -1211,6 +1246,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (activeViewMode === 'cards') {
 
             renderCardsView();
+
+        } else if (activeViewMode === 'flipgrid') {
+
+            renderFlipGridView();
 
         } else if (activeViewMode === 'table') {
 
@@ -1332,436 +1371,429 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (c1Elem) c1Elem.textContent = activeData.filter(w => w.level === 'C1').length;
 
-        if (starCountSpan) starCountSpan.textContent = bookmarks.size;
+        updateStarFilterCounts();
 
     }
 
+    function serializeBookmarksMap() {
+        const obj = {};
+        bookmarkLevels.forEach((lvl, key) => {
+            if (VALID_STAR_LEVELS.has(lvl)) obj[key] = lvl;
+        });
+        return obj;
+    }
 
+    function isStarFilterMode(mode) {
+        return mode === 'BOOKMARKS' || mode === 'STAR_RED' || mode === 'STAR_YELLOW' || mode === 'STAR_GREEN' || mode === 'STAR_NONE';
+    }
+
+    function matchesStarFilter(item, filterMode) {
+        const lvl = getBookmarkLevel(item);
+        if (filterMode === 'BOOKMARKS') return Boolean(lvl);
+        if (filterMode === 'STAR_RED') return lvl === 'red';
+        if (filterMode === 'STAR_YELLOW') return lvl === 'yellow';
+        if (filterMode === 'STAR_GREEN') return lvl === 'green';
+        if (filterMode === 'STAR_NONE') return !lvl;
+        return true;
+    }
+
+    function syncActiveFilterChips() {
+        if (!levelChips) return;
+        levelChips.forEach(c => {
+            const isMatch = Boolean(c && c.dataset && c.dataset.level === activeLevel);
+            c.classList.toggle('active', isMatch);
+        });
+    }
+
+    function updateStarFilterCounts() {
+        const activeData = typeof getActiveDataset === 'function' ? getActiveDataset() : [];
+        let redCount = 0;
+        let yellowCount = 0;
+        let greenCount = 0;
+        let noneCount = 0;
+
+        activeData.forEach(w => {
+            const lvl = getBookmarkLevel(w);
+            if (lvl === 'red') redCount++;
+            else if (lvl === 'yellow') yellowCount++;
+            else if (lvl === 'green') greenCount++;
+            else noneCount++;
+        });
+
+        const totalStarred = redCount + yellowCount + greenCount;
+
+        if (countAllWords) countAllWords.textContent = activeData.length;
+        if (countStarAll) countStarAll.textContent = totalStarred;
+        if (countStarRed) countStarRed.textContent = redCount;
+        if (countStarYellow) countStarYellow.textContent = yellowCount;
+        if (countStarGreen) countStarGreen.textContent = greenCount;
+        if (countStarNone) countStarNone.textContent = noneCount;
+        if (starCountSpan) starCountSpan.textContent = totalStarred;
+
+        if (btnClearBookmarks) {
+            const showClear =
+                (activeLevel === 'BOOKMARKS' && totalStarred > 0) ||
+                (activeLevel === 'STAR_RED' && redCount > 0) ||
+                (activeLevel === 'STAR_YELLOW' && yellowCount > 0) ||
+                (activeLevel === 'STAR_GREEN' && greenCount > 0);
+            btnClearBookmarks.classList.toggle('hidden', !showClear);
+        }
+    }
 
     function saveBookmarksToLocalOnly() {
-
         try {
-
-            localStorage.setItem('oxford5000_bookmarks', JSON.stringify(Array.from(bookmarks)));
-
+            if (currentUser && currentUser.id) {
+                localStorage.setItem(getScopedStorageKey('bookmarks'), JSON.stringify(serializeBookmarksMap()));
+            }
         } catch (e) {
-
             console.error('Lỗi ghi localstorage:', e);
-
         }
-
-        starCountSpan.textContent = bookmarks.size;
-
+        updateStarFilterCounts();
     }
-
-
 
     function saveBookmarks() {
-
         saveBookmarksToLocalOnly();
 
-
-
-        if (activeLevel === 'BOOKMARKS' && bookmarks.size > 0) {
-
-            btnClearBookmarks.classList.remove('hidden');
-
-        } else {
-
-            btnClearBookmarks.classList.add('hidden');
-
+        const payload = serializeBookmarksMap();
+        if (window.VocabAPI && currentUser) {
+            window.VocabAPI.saveBookmarks(payload)
+                .catch(err => console.log('Đã lưu local (Backend offline):', err));
         }
-
-
-
-        const arr = Array.from(bookmarks);
-
-        fetch('/api/save-bookmarks', {
-
-            method: 'POST',
-
-            headers: { 'Content-Type': 'application/json' },
-
-            body: JSON.stringify({ bookmarks: arr })
-
-        }).catch(err => console.log('Đã lưu local (Server offline):', err));
-
     }
-
-
 
     function getWordId(itemOrId) {
-
         if (itemOrId === undefined || itemOrId === null) return '';
-
         if (typeof itemOrId === 'object') {
-
             const idVal = (itemOrId.id !== undefined && itemOrId.id !== null && itemOrId.id !== '') ? itemOrId.id : itemOrId.word;
-
             return String(idVal || '').trim();
-
         }
-
         return String(itemOrId).trim();
-
     }
 
-
+    function getBookmarkLevel(itemOrId) {
+        if (!itemOrId) return null;
+        if (typeof itemOrId === 'object') {
+            if (itemOrId.id !== undefined && itemOrId.id !== null && itemOrId.id !== '') {
+                const idKey = String(itemOrId.id).trim();
+                if (bookmarkLevels.has(idKey)) return bookmarkLevels.get(idKey);
+            }
+            if (itemOrId.word) {
+                const wordKey = String(itemOrId.word).trim();
+                if (bookmarkLevels.has(wordKey)) return bookmarkLevels.get(wordKey);
+            }
+            return null;
+        }
+        const key = String(itemOrId).trim();
+        return bookmarkLevels.get(key) || null;
+    }
 
     function hasBookmark(itemOrId) {
-
-        if (!itemOrId) return false;
-
-        if (typeof itemOrId === 'object') {
-
-            if (itemOrId.id !== undefined && itemOrId.id !== null && itemOrId.id !== '' && bookmarks.has(String(itemOrId.id).trim())) return true;
-
-            if (itemOrId.word && bookmarks.has(String(itemOrId.word).trim())) return true;
-
-            return false;
-
-        }
-
-        const key = String(itemOrId).trim();
-
-        return bookmarks.has(key);
-
+        return Boolean(getBookmarkLevel(itemOrId));
     }
-
-
 
     function removeBookmark(itemOrId) {
-
         if (!itemOrId) return;
-
         if (typeof itemOrId === 'object') {
-
-            if (itemOrId.id !== undefined && itemOrId.id !== null && itemOrId.id !== '') bookmarks.delete(String(itemOrId.id).trim());
-
-            if (itemOrId.word) bookmarks.delete(String(itemOrId.word).trim());
-
+            if (itemOrId.id !== undefined && itemOrId.id !== null && itemOrId.id !== '') bookmarkLevels.delete(String(itemOrId.id).trim());
+            if (itemOrId.word) bookmarkLevels.delete(String(itemOrId.word).trim());
         } else {
-
-            bookmarks.delete(String(itemOrId).trim());
-
+            bookmarkLevels.delete(String(itemOrId).trim());
         }
-
     }
 
-
-
-    function addBookmark(itemOrId) {
-
+    function addBookmark(itemOrId, level = 'yellow') {
         if (!itemOrId) return;
-
-        if (typeof itemOrId === 'object') {
-
-            if (itemOrId.id !== undefined && itemOrId.id !== null && itemOrId.id !== '') bookmarks.add(String(itemOrId.id).trim());
-
-            if (itemOrId.word) bookmarks.add(String(itemOrId.word).trim());
-
-        } else {
-
-            bookmarks.add(String(itemOrId).trim());
-
-        }
-
-    }
-
-
-
-    function toggleBookmark(itemOrId, clickedBtn = null) {
-
+        const normalized = VALID_STAR_LEVELS.has(level) ? level : 'yellow';
         const key = getWordId(itemOrId);
-
-        let wordStr = '';
-
+        if (!key) return;
         if (typeof itemOrId === 'object' && itemOrId.word) {
+            const wordKey = String(itemOrId.word).trim();
+            if (wordKey && wordKey !== key) bookmarkLevels.delete(wordKey);
+        }
+        bookmarkLevels.set(key, normalized);
+    }
 
-            wordStr = String(itemOrId.word).trim();
+    function applyStarBtnVisual(btn, level) {
+        if (!btn) return;
+        const lvl = VALID_STAR_LEVELS.has(level) ? level : null;
+        btn.classList.remove('starred', 'star-green', 'star-yellow', 'star-red');
+        btn.style.color = '';
+        btn.style.borderColor = '';
+        btn.style.backgroundColor = '';
 
-        } else if (clickedBtn && clickedBtn.dataset.word) {
-
-            wordStr = String(clickedBtn.dataset.word).trim();
-
+        if (lvl) {
+            btn.classList.add('starred', `star-${lvl}`);
+            const meta = STAR_META[lvl];
+            btn.title = `${meta.label} (${meta.colorDesc}) — Nhấp để đổi màu hoặc bỏ đánh dấu`;
+        } else {
+            btn.title = 'Đã nhớ (Không màu) — Nhấp để gắn sao vàng hoặc phân loại';
         }
 
-
-
-        const isStarredCurrently = hasBookmark(itemOrId);
-
-
-
-        if (isStarredCurrently) {
-
-            removeBookmark(itemOrId);
-
-            if (key) removeBookmark(key);
-
-            if (wordStr) removeBookmark(wordStr);
-
-            showToast('Đã xóa 1 từ khỏi "Từ khó nhớ".');
-
-            if (activeLevel === 'BOOKMARKS') {
-
-                currentWords = currentWords.filter(w => hasBookmark(w));
-
-                if (resultCount) resultCount.textContent = currentWords.length;
-
-                renderCardsView();
-
-                renderTableView();
-
-                updateFlashcardView();
-
-                saveBookmarks();
-
-                return;
-
+        const icon = btn.querySelector('i, svg');
+        if (icon) {
+            icon.style.color = '';
+            icon.style.fontWeight = '';
+            if (icon.tagName.toLowerCase() === 'i') {
+                icon.className = lvl ? 'fa-solid fa-star' : 'fa-regular fa-star';
+            } else if (icon.tagName.toLowerCase() === 'svg') {
+                icon.setAttribute('data-prefix', lvl ? 'fas' : 'far');
             }
+        }
 
+        if (btn.classList.contains('btn-review-star')) {
+            const labelText = lvl ? STAR_META[lvl].shortLabel : 'Gắn sao';
+            btn.innerHTML = `<i class="${lvl ? 'fa-solid' : 'fa-regular'} fa-star"></i> ${escapeHtml(labelText)}`;
+        }
+    }
+
+    function normalizeStarItem(itemOrId, anchorBtn = null, wordLabel = '') {
+        if (itemOrId && typeof itemOrId === 'object') {
+            return itemOrId;
+        }
+        const idStr = (itemOrId !== undefined && itemOrId !== null) ? String(itemOrId).trim() : '';
+        const wordStr = String(wordLabel || (anchorBtn && anchorBtn.dataset && anchorBtn.dataset.word) || '').trim();
+        return { id: idStr, word: wordStr };
+    }
+
+    function preserveSiblingLegacyWordBookmark(wordStr, excludeId, legacyLvl) {
+        if (!wordStr || !legacyLvl || typeof userFolders === 'undefined' || !Array.isArray(userFolders)) return;
+        userFolders.forEach(folder => {
+            if (!folder || !Array.isArray(folder.lessons)) return;
+            folder.lessons.forEach(lesson => {
+                if (!lesson || !Array.isArray(lesson.words)) return;
+                lesson.words.forEach(w => {
+                    if (!w) return;
+                    const wText = String(w.word || '').trim();
+                    const wId = getWordId(w);
+                    if (wText === wordStr && wId && wId !== excludeId && !bookmarkLevels.has(wId)) {
+                        bookmarkLevels.set(wId, legacyLvl);
+                    }
+                });
+            });
+        });
+    }
+
+    function setBookmarkLevel(itemOrId, level, clickedBtn = null, silent = false) {
+        const normalizedItem = normalizeStarItem(itemOrId, clickedBtn);
+        const key = getWordId(normalizedItem);
+        const wordStr = String(normalizedItem.word || (clickedBtn && clickedBtn.dataset && clickedBtn.dataset.word) || '').trim();
+
+        const normalizedLevel = VALID_STAR_LEVELS.has(level) ? level : null;
+
+        if (wordStr && key && wordStr !== key && bookmarkLevels.has(wordStr)) {
+            const legacyLvl = bookmarkLevels.get(wordStr);
+            preserveSiblingLegacyWordBookmark(wordStr, key, legacyLvl);
+            bookmarkLevels.delete(wordStr);
+        }
+
+        if (!normalizedLevel) {
+            removeBookmark(normalizedItem);
+            if (key) removeBookmark(key);
+            if (wordStr && (!key || wordStr === key)) removeBookmark(wordStr);
+            if (!silent) showToast('☆ Đã chuyển sang "Đã nhớ" (không màu).');
         } else {
-
-            addBookmark(itemOrId);
-
-            showToast('⭐ Đã lưu vào "Từ khó nhớ"!');
-
+            addBookmark(normalizedItem, normalizedLevel);
+            if (!silent) {
+                const meta = STAR_META[normalizedLevel];
+                showToast(`${meta.icon} Đã phân loại: "${meta.label}" (${meta.colorDesc})`);
+            }
         }
 
         saveBookmarks();
 
-        
-
-        const nowStarred = !isStarredCurrently;
-
-
-
-        const updateBtnState = (btn) => {
-
-            if (!btn) return;
-
-            btn.classList.toggle('starred', nowStarred);
-
-            btn.title = nowStarred ? 'Xóa khỏi từ khó nhớ' : 'Đánh dấu từ khó nhớ';
-
-            
-
-            if (nowStarred) {
-
-                btn.style.color = '#f59e0b';
-
-                if (btn.classList.contains('fc-star-btn')) {
-
-                    btn.style.borderColor = '#f59e0b';
-
-                    btn.style.backgroundColor = 'rgba(245, 158, 11, 0.25)';
-
-                }
-
-            } else {
-
-                btn.style.color = '';
-
-                if (btn.classList.contains('fc-star-btn')) {
-
-                    btn.style.borderColor = '';
-
-                    btn.style.backgroundColor = '';
-
-                }
-
-            }
-
-
-
-            const icon = btn.querySelector('i, svg');
-
-            if (icon) {
-
-                if (nowStarred) {
-
-                    icon.style.color = '#f59e0b';
-
-                    icon.style.fontWeight = '900';
-
-                } else {
-
-                    icon.style.color = '';
-
-                    icon.style.fontWeight = '';
-
-                }
-
-
-
-                if (icon.tagName.toLowerCase() === 'i') {
-
-                    icon.className = nowStarred ? 'fa-solid fa-star' : 'fa-regular fa-star';
-
-                } else if (icon.tagName.toLowerCase() === 'svg') {
-
-                    icon.setAttribute('data-prefix', nowStarred ? 'fas' : 'far');
-
-                }
-
-            }
-
-        };
-
-
-
-        // 1. Immediately update the clicked button if provided
-
         if (clickedBtn) {
-
-            updateBtnState(clickedBtn);
-
+            applyStarBtnVisual(clickedBtn, normalizedLevel);
         }
 
-
-
-        // 2. Instant DOM element updates for all matching star buttons on page
-
-        document.querySelectorAll('.star-btn, .btn-review-star, .fc-star-btn').forEach(starBtn => {
-
+        document.querySelectorAll('.star-btn, .btn-review-star, .fc-star-btn, #quiz-q-star-btn').forEach(starBtn => {
             const btnId = String(starBtn.dataset.id || '');
-
             const btnWord = String(starBtn.dataset.word || '');
-
             if ((key && btnId === key) || (wordStr && btnWord === wordStr) || (key && btnWord === key) || (wordStr && btnId === wordStr)) {
-
-                updateBtnState(starBtn);
-
+                applyStarBtnVisual(starBtn, normalizedLevel);
+                const parentCard = starBtn.closest('.vocab-card, .flip-grid-card');
+                if (parentCard) {
+                    parentCard.classList.remove('card-star-green', 'card-star-yellow', 'card-star-red');
+                    if (normalizedLevel) parentCard.classList.add(`card-star-${normalizedLevel}`);
+                }
             }
-
         });
 
-
-
-        // 3. Instant update for Flashcard star button if active
-
         if (typeof currentWords !== 'undefined' && currentWords[flashcardIndex]) {
-
             const currentFcWordObj = currentWords[flashcardIndex];
-
             const currentFcKey = getWordId(currentFcWordObj);
-
             const currentFcWord = String(currentFcWordObj.word || '').trim();
-
             if ((key && currentFcKey === key) || (wordStr && currentFcWord === wordStr)) {
-
-                updateBtnState(fcStarBtn);
-
+                applyStarBtnVisual(fcStarBtn, normalizedLevel);
             }
-
         }
 
+        if (currentQuestionObj && quizQStarBtn) {
+            const curQKey = getWordId(currentQuestionObj);
+            const curQWord = String(currentQuestionObj.word || '').trim();
+            if ((key && curQKey === key) || (wordStr && curQWord === wordStr)) {
+                applyStarBtnVisual(quizQStarBtn, normalizedLevel);
+            }
+        }
 
-
-        // 4. Update header star counter badge
-
-        if (starCountSpan) starCountSpan.textContent = bookmarks.size;
-
+        if (isStarFilterMode(activeLevel) && typeof currentWords !== 'undefined') {
+            const beforeLen = currentWords.length;
+            currentWords = currentWords.filter(w => matchesStarFilter(w, activeLevel));
+            if (currentWords.length !== beforeLen) {
+                if (resultCount) resultCount.textContent = currentWords.length;
+                if (flashcardIndex >= currentWords.length) flashcardIndex = Math.max(0, currentWords.length - 1);
+                renderCardsView();
+                renderFlipGridView();
+                renderTableView();
+                updateFlashcardView();
+            }
+        }
     }
 
+    function closeStarPopover() {
+        if (starColorPopover) starColorPopover.classList.add('hidden');
+        activeStarPopover = null;
+    }
 
+    function openStarPopover(itemOrId, anchorBtn, wordLabel = '', fallbackRect = null) {
+        if (!starColorPopover || (!anchorBtn && !fallbackRect)) return;
+
+        const lookupItem = normalizeStarItem(itemOrId, anchorBtn, wordLabel);
+        const currentLvl = getBookmarkLevel(lookupItem) || 'none';
+        const displayWord = wordLabel || lookupItem.word || (anchorBtn && anchorBtn.dataset && anchorBtn.dataset.word) || '';
+
+        if (starPopoverWord) {
+            starPopoverWord.textContent = displayWord ? `Phân loại: ${displayWord}` : 'Phân loại mức độ nhớ';
+        }
+
+        starColorPopover.querySelectorAll('.star-popover-opt').forEach(opt => {
+            opt.classList.toggle('active', opt.dataset.star === currentLvl);
+        });
+
+        activeStarPopover = { itemOrId: lookupItem, wordLabel: displayWord, anchorBtn };
+
+        starColorPopover.classList.remove('hidden');
+
+        // On narrow phones (<= 640px), CSS renders the popover cleanly as a bottom sheet
+        if (window.innerWidth <= 640) {
+            starColorPopover.style.top = '';
+            starColorPopover.style.left = '';
+            return;
+        }
+
+        const liveRect = (anchorBtn && document.body.contains(anchorBtn)) ? anchorBtn.getBoundingClientRect() : null;
+        const rect = (liveRect && (liveRect.width > 0 || liveRect.height > 0)) ? liveRect : fallbackRect;
+        const popRect = starColorPopover.getBoundingClientRect();
+        const margin = 10;
+
+        let top;
+        let left;
+
+        if (rect && (rect.width > 0 || rect.height > 0)) {
+            top = rect.bottom + 6;
+            left = rect.left - popRect.width / 2 + rect.width / 2;
+
+            if (top + popRect.height > window.innerHeight - margin) {
+                top = rect.top - popRect.height - 6;
+            }
+        } else {
+            top = (window.innerHeight - popRect.height) / 2;
+            left = (window.innerWidth - popRect.width) / 2;
+        }
+
+        if (top < margin) top = margin;
+
+        if (left + popRect.width > window.innerWidth - margin) {
+            left = window.innerWidth - popRect.width - margin;
+        }
+        if (left < margin) left = margin;
+
+        starColorPopover.style.top = `${Math.round(top)}px`;
+        starColorPopover.style.left = `${Math.round(left)}px`;
+    }
+
+    function handleStarButtonClick(itemOrId, anchorBtn, wordLabel = '') {
+        if (activeStarPopover && activeStarPopover.anchorBtn === anchorBtn && starColorPopover && !starColorPopover.classList.contains('hidden')) {
+            closeStarPopover();
+            return;
+        }
+
+        const lookupItem = normalizeStarItem(itemOrId, anchorBtn, wordLabel);
+        const anchorRect = anchorBtn ? anchorBtn.getBoundingClientRect() : null;
+        const currentLvl = getBookmarkLevel(lookupItem);
+
+        // 1-click on an uncolored star immediately marks it blue ('yellow' key), and opens the color picker right next to it
+        if (!currentLvl) {
+            setBookmarkLevel(lookupItem, 'yellow', anchorBtn, false);
+        }
+        openStarPopover(lookupItem, anchorBtn, wordLabel || lookupItem.word, anchorRect);
+    }
+
+    function toggleBookmark(itemOrId, clickedBtn = null) {
+        handleStarButtonClick(itemOrId, clickedBtn);
+    }
 
     function clearAllBookmarks() {
+        let targetKeys = [];
+        let groupLabel = 'tất cả từ khó nhớ';
 
-        if (bookmarks.size === 0) return;
-
-        if (confirm(`Bạn có chắc chắn muốn bỏ đánh dấu tất cả ${bookmarks.size} từ khó nhớ?`)) {
-
-            bookmarks.clear();
-
-            saveBookmarks();
-
-            showToast('Đã xóa toàn bộ từ khó nhớ.');
-
-            generateRandomWords();
-
+        if (activeLevel === 'STAR_RED' || activeLevel === 'STAR_YELLOW' || activeLevel === 'STAR_GREEN') {
+            const targetLvl = activeLevel === 'STAR_RED' ? 'red' : (activeLevel === 'STAR_YELLOW' ? 'yellow' : 'green');
+            groupLabel = `nhóm "${STAR_META[targetLvl].label}"`;
+            bookmarkLevels.forEach((lvl, key) => {
+                if (lvl === targetLvl) targetKeys.push(key);
+            });
+        } else {
+            targetKeys = Array.from(bookmarkLevels.keys());
         }
 
+        if (targetKeys.length === 0) return;
+
+        if (confirm(`Bạn có chắc chắn muốn bỏ đánh dấu ${targetKeys.length} từ trong ${groupLabel}?`)) {
+            targetKeys.forEach(k => bookmarkLevels.delete(k));
+            saveBookmarks();
+            showToast(`Đã bỏ đánh dấu ${targetKeys.length} từ trong ${groupLabel}.`);
+            generateRandomWords(false);
+        }
     }
-
-
 
     function exportBookmarksFile() {
-
-        if (bookmarks.size === 0) {
-
+        if (bookmarkLevels.size === 0) {
             showToast('Chưa có từ khó nhớ nào để xuất file.');
-
             return;
-
         }
-
-        const dataStr = JSON.stringify(Array.from(bookmarks), null, 2);
-
+        const dataStr = JSON.stringify(serializeBookmarksMap(), null, 2);
         const blob = new Blob([dataStr], { type: 'application/json' });
-
         const url = URL.createObjectURL(blob);
-
         const a = document.createElement('a');
-
         a.href = url;
-
         a.download = `bookmarks.json`;
-
         document.body.appendChild(a);
-
         a.click();
-
         document.body.removeChild(a);
-
         URL.revokeObjectURL(url);
-
-        showToast(`💾 Đã xuất file dự phòng (${bookmarks.size} từ khó nhớ)!`);
-
+        showToast(`💾 Đã xuất file dự phòng (${bookmarkLevels.size} từ gắn sao)!`);
     }
 
-
-
     function importBookmarksFile(e) {
-
         const file = e.target.files[0];
-
         if (!file) return;
 
-
-
         const reader = new FileReader();
-
         reader.onload = (event) => {
-
             try {
-
-                const importedIds = JSON.parse(event.target.result);
-
-                if (Array.isArray(importedIds)) {
-
-                    importedIds.forEach(id => bookmarks.add(id));
-
+                const importedData = JSON.parse(event.target.result);
+                if (Array.isArray(importedData) || (importedData && typeof importedData === 'object')) {
+                    parseBookmarksDataIntoMap(importedData, bookmarkLevels);
                     saveBookmarks();
-
-                    showToast(`📂 Đã nạp thành công ${importedIds.length} từ khó từ file!`);
-
-                    generateRandomWords();
-
+                    showToast(`📂 Đã nạp thành công danh sách phân loại sao (${bookmarkLevels.size} từ)!`);
+                    generateRandomWords(false);
                 } else {
-
                     showToast('Cấu trúc file không hợp lệ.');
-
                 }
-
             } catch (err) {
-
                 showToast('Lỗi đọc file JSON.');
-
             }
-
         };
-
         reader.readAsText(file);
 
     }
@@ -1918,11 +1950,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             });
 
-            multiLessonPickerLabel.innerHTML = `<i class="fa-solid fa-book"></i> 📖 ${escapeHtml(lessonName)} (${activeData.length} từ)`;
+            multiLessonPickerLabel.innerHTML = `<i class="fa-solid fa-book-open"></i> ${escapeHtml(lessonName)} (${activeData.length} từ)`;
 
         } else {
 
-            multiLessonPickerLabel.innerHTML = `<i class="fa-solid fa-list-check"></i> 🎯 ${selectedLessonIds.length} Bài học đã chọn (${activeData.length} từ)`;
+            multiLessonPickerLabel.innerHTML = `<i class="fa-solid fa-layer-group"></i> ${selectedLessonIds.length} bài học (${activeData.length} từ)`;
 
         }
 
@@ -2920,7 +2952,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             existing.meaning = mStr;
 
-            showToast(`âœï¸ Đã cập nhật từ "${wStr}"!`);
+            showToast(`✏️ Đã cập nhật từ "${wStr}"!`);
 
         } else {
 
@@ -4426,6 +4458,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 chip.addEventListener('click', () => {
 
+                    const clickedLevel = chip.dataset.level;
+
+                    const wasAlreadyActive = chip.classList.contains('active') && clickedLevel !== 'ALL';
+
                     levelChips.forEach(c => c.classList.remove('active'));
 
                     if (levelDropdownSelect) {
@@ -4436,30 +4472,48 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     }
 
-                    chip.classList.add('active');
+                    if (wasAlreadyActive) {
 
-                    activeLevel = chip.dataset.level;
-
-                    
-
-                    if (activeLevel === 'BOOKMARKS' && bookmarks.size > 0) {
-
-                        if (btnClearBookmarks) btnClearBookmarks.classList.remove('hidden');
+                        activeLevel = 'ALL';
 
                     } else {
 
-                        if (btnClearBookmarks) btnClearBookmarks.classList.add('hidden');
+                        activeLevel = clickedLevel;
 
                     }
 
+                    syncActiveFilterChips();
 
+                    updateStarFilterCounts();
 
                     generateRandomWords(false);
+
+                    // If user is currently in Quiz view and clicks a sidebar filter chip, immediately quiz that group!
+                    if (activeViewMode === 'quiz' && typeof startQuiz === 'function') {
+                        if (quizSourceSelect && isStarFilterMode(activeLevel)) {
+                            quizSourceSelect.value = activeLevel;
+                        } else if (quizSourceSelect && activeLevel === 'ALL') {
+                            quizSourceSelect.value = 'ALL';
+                        }
+                        startQuiz(true);
+                    }
 
                 });
 
             });
 
+        }
+
+        if (currentFilterBadge) {
+            currentFilterBadge.addEventListener('click', () => {
+                if (activeLevel !== 'ALL') {
+                    activeLevel = 'ALL';
+                    syncActiveFilterChips();
+                    updateStarFilterCounts();
+                    generateRandomWords(false);
+                    showToast('Đã quay lại hiển thị tất cả từ vựng.');
+                }
+            });
         }
 
 
@@ -4502,11 +4556,46 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (btnViewCards) btnViewCards.addEventListener('click', () => setViewMode('cards'));
 
+        if (btnViewFlipgrid) btnViewFlipgrid.addEventListener('click', () => setViewMode('flipgrid'));
+
         if (btnViewTable) btnViewTable.addEventListener('click', () => setViewMode('table'));
 
         if (btnViewFlashcard) btnViewFlashcard.addEventListener('click', () => setViewMode('flashcard'));
 
         if (btnViewQuiz) btnViewQuiz.addEventListener('click', () => setViewMode('quiz'));
+
+        // Flip-Grid direction & bulk flip listeners
+        if (fgDirEnViBtn) {
+            fgDirEnViBtn.addEventListener('click', () => {
+                flipGridDirection = 'EN_TO_VI';
+                localStorage.setItem('flipgrid_direction', flipGridDirection);
+                renderFlipGridView();
+            });
+        }
+
+        if (fgDirViEnBtn) {
+            fgDirViEnBtn.addEventListener('click', () => {
+                flipGridDirection = 'VI_TO_EN';
+                localStorage.setItem('flipgrid_direction', flipGridDirection);
+                renderFlipGridView();
+            });
+        }
+
+        if (btnFlipgridRevealAll) {
+            btnFlipgridRevealAll.addEventListener('click', () => {
+                if (flipgridCards) {
+                    flipgridCards.querySelectorAll('.flip-grid-card').forEach(c => c.classList.add('flipped'));
+                }
+            });
+        }
+
+        if (btnFlipgridHideAll) {
+            btnFlipgridHideAll.addEventListener('click', () => {
+                if (flipgridCards) {
+                    flipgridCards.querySelectorAll('.flip-grid-card').forEach(c => c.classList.remove('flipped'));
+                }
+            });
+        }
 
 
 
@@ -4526,7 +4615,37 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (flashcardElement) {
 
+            let fcTouchStartX = 0;
+            let fcTouchStartY = 0;
+            let fcJustSwiped = false;
+
+            flashcardElement.addEventListener('touchstart', (e) => {
+                if (!e.touches || e.touches.length !== 1) return;
+                fcTouchStartX = e.touches[0].clientX;
+                fcTouchStartY = e.touches[0].clientY;
+                fcJustSwiped = false;
+            }, { passive: true });
+
+            flashcardElement.addEventListener('touchend', (e) => {
+                if (!e.changedTouches || e.changedTouches.length !== 1) return;
+                const dx = e.changedTouches[0].clientX - fcTouchStartX;
+                const dy = e.changedTouches[0].clientY - fcTouchStartY;
+                if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                    fcJustSwiped = true;
+                    if (dx < 0 && flashcardIndex < currentWords.length - 1) {
+                        flashcardIndex++;
+                        updateFlashcardView();
+                    } else if (dx > 0 && flashcardIndex > 0) {
+                        flashcardIndex--;
+                        updateFlashcardView();
+                    }
+                    setTimeout(() => { fcJustSwiped = false; }, 220);
+                }
+            }, { passive: true });
+
             flashcardElement.addEventListener('click', () => {
+
+                if (fcJustSwiped) return;
 
                 flashcardElement.classList.toggle('flipped');
 
@@ -4544,11 +4663,48 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const current = currentWords[flashcardIndex];
 
-                if (current) toggleBookmark(current);
+                if (current) handleStarButtonClick(current, fcStarBtn, current.word);
 
             });
 
         }
+
+        if (quizQStarBtn) {
+            quizQStarBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (currentQuestionObj) {
+                    handleStarButtonClick(currentQuestionObj, quizQStarBtn, currentQuestionObj.word);
+                }
+            });
+        }
+
+        if (starColorPopover) {
+            starColorPopover.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const optBtn = e.target.closest('.star-popover-opt');
+                if (!optBtn || !activeStarPopover) return;
+                const chosenLevel = optBtn.dataset.star === 'none' ? null : optBtn.dataset.star;
+                setBookmarkLevel(activeStarPopover.itemOrId, chosenLevel, activeStarPopover.anchorBtn, false);
+                closeStarPopover();
+            });
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!starColorPopover || starColorPopover.classList.contains('hidden')) return;
+            if (!starColorPopover.contains(e.target) && (!activeStarPopover || !activeStarPopover.anchorBtn || !activeStarPopover.anchorBtn.contains(e.target))) {
+                closeStarPopover();
+            }
+        });
+
+        window.addEventListener('scroll', () => {
+            if (activeStarPopover && window.innerWidth > 640) closeStarPopover();
+        }, true);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && activeStarPopover) {
+                closeStarPopover();
+            }
+        });
 
 
 
@@ -4684,9 +4840,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Quiz Listeners
 
-        if (btnStartQuiz) btnStartQuiz.addEventListener('click', startQuiz);
+        if (btnStartQuiz) btnStartQuiz.addEventListener('click', () => startQuiz(true));
 
-        if (btnQuizRetryHeader) btnQuizRetryHeader.addEventListener('click', startQuiz);
+        if (btnQuizRetryHeader) btnQuizRetryHeader.addEventListener('click', () => startQuiz(true));
+
+        if (btnToggleQuizSettings && quizSetupDrawer) {
+            btnToggleQuizSettings.addEventListener('click', () => {
+                const isCollapsed = quizSetupDrawer.classList.toggle('collapsed');
+                btnToggleQuizSettings.classList.toggle('open', !isCollapsed);
+            });
+        }
+
+        if (btnQuizFinishEarly) {
+            btnQuizFinishEarly.addEventListener('click', () => {
+                if (!quizQuestions || quizQuestions.length === 0) return;
+                const answeredCount = quizQuestions.filter(q => q._selectedId !== null && q._selectedId !== undefined).length;
+                if (answeredCount < quizQuestions.length) {
+                    const remaining = quizQuestions.length - answeredCount;
+                    if (!confirm(`Bạn còn ${remaining} câu chưa trả lời. Bạn có muốn nộp bài và xem kết quả ngay không?`)) {
+                        return;
+                    }
+                }
+                showQuizResults();
+            });
+        }
 
         if (btnNextQuestion) btnNextQuestion.addEventListener('click', nextQuestion);
 
@@ -4696,7 +4873,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (btnNextQuestionHeader) btnNextQuestionHeader.addEventListener('click', nextQuestion);
 
-        if (btnRetryQuiz) btnRetryQuiz.addEventListener('click', startQuiz);
+        if (btnRetryQuiz) btnRetryQuiz.addEventListener('click', () => startQuiz(true));
 
         if (btnSaveWrongStars) btnSaveWrongStars.addEventListener('click', saveWrongAnswersToBookmarks);
 
@@ -4720,7 +4897,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (activeViewMode === 'quiz') {
 
-                    startQuiz();
+                    startQuiz(false);
 
                 }
 
@@ -4736,7 +4913,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (activeViewMode === 'quiz') {
 
-                    startQuiz();
+                    startQuiz(false);
 
                 }
 
@@ -4752,7 +4929,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (activeViewMode === 'quiz') {
 
-                    startQuiz();
+                    startQuiz(false);
 
                 }
 
@@ -4804,13 +4981,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (quizTypingInput) {
 
-            quizTypingInput.addEventListener('keypress', (e) => {
+            quizTypingInput.addEventListener('keydown', (e) => {
 
-                if (e.key === 'Enter') {
+                if (e.key === 'Enter' || e.code === 'NumpadEnter') {
 
                     e.preventDefault();
 
-                    handleTypingSubmit();
+                    const currentVal = quizTypingInput.value.trim();
+
+                    if (!currentVal) {
+
+                        nextQuestion();
+
+                    } else if (answeredState && currentQuestionObj && currentVal === (currentQuestionObj._typedAnswer || '')) {
+
+                        nextQuestion();
+
+                    } else {
+
+                        handleTypingSubmit();
+
+                    }
 
                 }
 
@@ -4827,6 +5018,14 @@ document.addEventListener('DOMContentLoaded', () => {
             // Avoid triggering shortcuts when typing in inputs/textareas/selects
 
             if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
+
+                return;
+
+            }
+
+            // Avoid triggering shortcuts when any modal is open
+
+            if (document.querySelector('.modal-overlay:not(.hidden), .modal:not(.hidden)')) {
 
                 return;
 
@@ -4868,25 +5067,39 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     }
 
-                } else if (e.code === 'ArrowRight') {
+                } else if (e.code === 'ArrowRight' || e.key === 'Enter' || e.code === 'NumpadEnter') {
 
                     e.preventDefault();
+
+                    if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+
+                        document.activeElement.blur();
+
+                    }
 
                     nextQuestion();
 
+                } else if (optionsGrid && !optionsGrid.classList.contains('hidden')) {
+
+                    const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, 'a': 0, 'b': 1, 'c': 2, 'd': 3 };
+
+                    const mappedIdx = keyMap[e.key.toLowerCase()];
+
+                    if (mappedIdx !== undefined) {
+
+                        e.preventDefault();
+
+                        handleAnswerSelection(mappedIdx);
+
+                    }
+
                 }
 
-            } else if (e.key === 'Enter') {
+            } else if (e.key === 'Enter' || e.code === 'NumpadEnter') {
 
-                const isAnyModalOpen = document.querySelector('.modal:not(.hidden)');
+                e.preventDefault();
 
-                if (!isAnyModalOpen) {
-
-                    e.preventDefault();
-
-                    generateRandomWords(true);
-
-                }
+                generateRandomWords(true);
 
             }
 
@@ -4904,7 +5117,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 applyTheme(!isCurrentlyLight);
 
-                showToast(isCurrentlyLight ? '🌙 Đã chuyển sang Giao diện Tối!' : 'â˜€ï¸ Đã chuyển sang Giao diện Sáng!');
+                showToast(isCurrentlyLight ? '🌙 Đã chuyển sang Giao diện Tối!' : '☀️ Đã chuyển sang Giao diện Sáng!');
 
             });
 
@@ -4916,11 +5129,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function applyTheme(isLight) {
 
+        const authThemeBtn = document.getElementById('btn-auth-toggle-theme');
+        const authThemeText = document.getElementById('auth-theme-text');
+
         if (isLight) {
 
             document.body.classList.add('light-mode');
 
-            if (themeBtnText) themeBtnText.textContent = 'Giao diện Tối';
+            if (themeBtnText) themeBtnText.textContent = 'Tối';
+            if (authThemeText) authThemeText.textContent = 'Tối';
 
             if (btnToggleTheme) {
 
@@ -4930,13 +5147,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
             }
 
+            if (authThemeBtn) {
+                const icon = authThemeBtn.querySelector('i');
+                if (icon) icon.className = 'fa-solid fa-moon';
+            }
+
             localStorage.setItem('theme_preference', 'light');
 
         } else {
 
             document.body.classList.remove('light-mode');
 
-            if (themeBtnText) themeBtnText.textContent = 'Giao diện Sáng';
+            if (themeBtnText) themeBtnText.textContent = 'Sáng';
+            if (authThemeText) authThemeText.textContent = 'Sáng';
 
             if (btnToggleTheme) {
 
@@ -4944,6 +5167,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (icon) icon.className = 'fa-solid fa-sun';
 
+            }
+
+            if (authThemeBtn) {
+                const icon = authThemeBtn.querySelector('i');
+                if (icon) icon.className = 'fa-solid fa-sun';
             }
 
             localStorage.setItem('theme_preference', 'dark');
@@ -5046,6 +5274,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             renderCardsView();
 
+            renderFlipGridView();
+
             renderTableView();
 
             updateFlashcardView();
@@ -5062,9 +5292,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 1. Level & Bookmark Filter
 
-        if (activeLevel === 'BOOKMARKS') {
+        if (isStarFilterMode(activeLevel)) {
 
-            filtered = datasetPool.filter(w => hasBookmark(w.id));
+            filtered = datasetPool.filter(w => matchesStarFilter(w, activeLevel));
 
         } else if (activeLevel !== 'ALL') {
 
@@ -5118,7 +5348,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // User explicitly clicked "Tạo n từ ngẫu nhiên" or pressed Enter -> Shuffle
 
-                if (selectedLessonIds && selectedLessonIds.length > 1 && activeLevel !== 'BOOKMARKS' && searchQuery.length === 0) {
+                if (selectedLessonIds && selectedLessonIds.length > 1 && !isStarFilterMode(activeLevel) && searchQuery.length === 0) {
 
                     currentWords = sampleEvenlyFromSelectedLessons(selectedLessonIds, n, activeLevel);
 
@@ -5133,6 +5363,12 @@ document.addEventListener('DOMContentLoaded', () => {
             } else if (searchQuery.length > 0) {
 
                 currentWords = filtered; // Show search results when typing in search input
+
+            } else if (isStarFilterMode(activeLevel)) {
+
+                // When reviewing a star group, show all matching words in that group so user can review everything in it!
+
+                currentWords = filtered;
 
             } else {
 
@@ -5150,11 +5386,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Update UI info badge
 
-        let levelText = 'Tất cả';
+        let levelText = 'Tất cả từ vựng';
 
-        if (activeLevel === 'ALL') levelText = 'Tất cả';
+        if (activeLevel === 'ALL') levelText = 'Tất cả từ vựng';
 
-        else if (activeLevel === 'BOOKMARKS') levelText = '⭐ Từ khó nhớ';
+        else if (activeLevel === 'BOOKMARKS') levelText = '⭐ Tất cả từ gắn sao';
+
+        else if (activeLevel === 'STAR_RED') levelText = '🔴 Rất khó nhớ (Sao đỏ)';
+
+        else if (activeLevel === 'STAR_YELLOW') levelText = '🔵 Nửa nhớ nửa quên (Sao xanh dương)';
+
+        else if (activeLevel === 'STAR_GREEN') levelText = '🟢 Hơi khó nhớ (Sao xanh lá)';
+
+        else if (activeLevel === 'STAR_NONE') levelText = '☆ Đã nhớ (Không màu)';
 
         else levelText = `Cấp ${activeLevel}`;
 
@@ -5168,7 +5412,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         
 
-        currentFilterBadge.textContent = `Cấp độ: ${levelText}`;
+        currentFilterBadge.textContent = `Nhóm: ${levelText}`;
+
+        syncActiveFilterChips();
+
+        updateStarFilterCounts();
 
 
 
@@ -5177,6 +5425,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
         renderCardsView();
+
+        renderFlipGridView();
 
         renderTableView();
 
@@ -5194,6 +5444,96 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
+    function buildEmptyStateHtml() {
+        let iconClass = 'fa-solid fa-folder-open';
+        let iconTone = '';
+        let title = 'Bài học này chưa có từ vựng';
+        let desc = 'Hãy nạp thêm từ mới vào bài học hiện tại hoặc mở Quản lý Thư Mục & Bài Học để chọn bài khác.';
+        let actionType = 'lesson-empty';
+
+        if (searchQuery.length > 0) {
+            iconClass = 'fa-solid fa-magnifying-glass';
+            title = 'Không tìm thấy từ vựng phù hợp';
+            desc = `Không có kết quả nào khớp với từ khóa "${escapeHtml(searchQuery)}" trong nhóm đang xem.`;
+            actionType = 'reset-filter';
+        } else if (activeLevel === 'BOOKMARKS') {
+            iconClass = 'fa-solid fa-star';
+            iconTone = 'tone-star-all';
+            title = 'Chưa có từ nào được gắn sao';
+            desc = 'Nhấp vào biểu tượng ☆ trên các thẻ từ vựng để đánh dấu và phân loại mức độ ghi nhớ.';
+            actionType = 'reset-filter';
+        } else if (activeLevel === 'STAR_RED') {
+            iconClass = 'fa-solid fa-star';
+            iconTone = 'tone-star-red';
+            title = 'Chưa có từ nào ở nhóm Rất khó nhớ';
+            desc = 'Hiện chưa có từ vựng nào được gắn sao đỏ trong bài học đang chọn.';
+            actionType = 'reset-filter';
+        } else if (activeLevel === 'STAR_YELLOW') {
+            iconClass = 'fa-solid fa-star';
+            iconTone = 'tone-star-blue';
+            title = 'Chưa có từ nào ở nhóm Nửa nhớ nửa quên';
+            desc = 'Hiện chưa có từ vựng nào được gắn sao xanh dương trong bài học đang chọn.';
+            actionType = 'reset-filter';
+        } else if (activeLevel === 'STAR_GREEN') {
+            iconClass = 'fa-solid fa-star';
+            iconTone = 'tone-star-green';
+            title = 'Chưa có từ nào ở nhóm Hơi khó nhớ';
+            desc = 'Hiện chưa có từ vựng nào được gắn sao xanh lá trong bài học đang chọn.';
+            actionType = 'reset-filter';
+        } else if (activeLevel === 'STAR_NONE') {
+            iconClass = 'fa-regular fa-star';
+            title = 'Chưa có từ nào ở nhóm Đã nhớ';
+            desc = 'Tất cả các từ trong bài học đang chọn hiện đều đã được gắn sao đánh dấu.';
+            actionType = 'reset-filter';
+        }
+
+        const actionsHtml = actionType === 'lesson-empty'
+            ? `<div class="empty-state-actions">
+                    <button type="button" class="empty-btn-secondary js-empty-open-folder-mgr">
+                        <i class="fa-solid fa-folder-tree"></i> Quản lý Thư Mục &amp; Bài Học
+                    </button>
+                    <button type="button" class="empty-btn-primary js-empty-add-vocab">
+                        <i class="fa-solid fa-file-circle-plus"></i> Nạp từ vựng vào bài học này
+                    </button>
+               </div>`
+            : `<div class="empty-state-actions">
+                    <button type="button" class="empty-btn-secondary js-empty-reset-filter">
+                        <i class="fa-solid fa-layer-group"></i> Xem tất cả từ vựng
+                    </button>
+               </div>`;
+
+        return `<div class="empty-state-card">
+            <div class="empty-state-icon ${iconTone}">
+                <i class="${iconClass}"></i>
+            </div>
+            <h3 class="empty-state-title">${title}</h3>
+            <p class="empty-state-desc">${desc}</p>
+            ${actionsHtml}
+        </div>`;
+    }
+
+    function bindEmptyStateActions(container) {
+        if (!container) return;
+        const btnFolder = container.querySelector('.js-empty-open-folder-mgr');
+        if (btnFolder) btnFolder.addEventListener('click', openFolderManagerModal);
+
+        const btnAdd = container.querySelector('.js-empty-add-vocab');
+        if (btnAdd) btnAdd.addEventListener('click', () => openImportVocabModal(activeLessonId));
+
+        const btnReset = container.querySelector('.js-empty-reset-filter');
+        if (btnReset) {
+            btnReset.addEventListener('click', () => {
+                searchQuery = '';
+                if (searchInput) searchInput.value = '';
+                if (btnClearSearch) btnClearSearch.classList.add('hidden');
+                activeLevel = 'ALL';
+                syncActiveFilterChips();
+                updateStarFilterCounts();
+                generateRandomWords(false);
+            });
+        }
+    }
+
     function renderCardsView() {
 
         viewCardsContainer.innerHTML = '';
@@ -5202,77 +5542,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (currentWords.length === 0) {
 
-            let msg = 'Bài học đang chọn hiện chưa có từ vựng hoặc không khớp với bộ lọc cấp độ!';
+            viewCardsContainer.innerHTML = buildEmptyStateHtml();
 
-            let showActions = true;
-
-
-
-            if (searchQuery.length > 0) {
-
-                msg = `Không tìm thấy từ vựng nào phù hợp với từ khóa "${escapeHtml(searchQuery)}".`;
-
-                showActions = false;
-
-            } else if (activeLevel === 'BOOKMARKS') {
-
-                msg = 'Chưa có từ nào trong danh sách "Từ khó nhớ". Hãy bấm ⭐ trên các thẻ từ vựng để lưu vào đây!';
-
-                showActions = false;
-
-            }
-
-
-
-            viewCardsContainer.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 40px 20px; font-size: 15px; background: var(--bg-card); border: 1px dashed var(--border-color); border-radius: var(--radius-lg);">
-
-                <i class="fa-solid fa-folder-open" style="font-size: 40px; color: var(--primary); margin-bottom: 14px; display: block;"></i>
-
-                <p style="margin-bottom: 18px; font-weight: 600; color: var(--text-main);">${msg}</p>
-
-                ${showActions ? `
-
-                <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-
-                    <button type="button" class="tool-btn highlight-btn" id="btn-empty-open-folder-mgr">
-
-                        <i class="fa-solid fa-folder-gear"></i> Quản Lý Thư Mục & Bài Học
-
-                    </button>
-
-                    <button type="button" class="btn-primary-sm" id="btn-empty-add-vocab">
-
-                        <i class="fa-solid fa-file-circle-plus"></i> Nạp từ vựng vào bài học này
-
-                    </button>
-
-                </div>` : ''}
-
-            </div>`;
-
-
-
-            const btnEmptyFolderMgr = document.getElementById('btn-empty-open-folder-mgr');
-
-            if (btnEmptyFolderMgr) {
-
-                btnEmptyFolderMgr.addEventListener('click', openFolderManagerModal);
-
-            }
-
-
-
-            const btnAddVocab = document.getElementById('btn-empty-add-vocab');
-
-            if (btnAddVocab) {
-
-                btnAddVocab.addEventListener('click', () => {
-
-                    openImportVocabModal(activeLessonId);
-
-                });
-
-            }
+            bindEmptyStateActions(viewCardsContainer);
 
             return;
 
@@ -5284,7 +5556,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const wordKey = getWordId(item);
 
-            const isStarred = hasBookmark(item);
+            const starLevel = getBookmarkLevel(item);
+
+            const starClasses = starLevel ? `starred star-${starLevel}` : '';
+
+            const starTitle = starLevel ? `${STAR_META[starLevel].label} (${STAR_META[starLevel].colorDesc}) — Nhấp để đổi màu` : 'Đã nhớ — Nhấp để gắn sao vàng hoặc phân loại';
 
             const noteKey = String(item.id || item.word);
 
@@ -5296,15 +5572,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const card = document.createElement('div');
 
-            card.className = 'vocab-card';
+            card.className = `vocab-card ${starLevel ? `card-star-${starLevel}` : ''}`;
 
             card.innerHTML = `
 
                 <div class="card-top">
 
-                    <span class="card-idx">#${index + 1}</span>
+                    <div class="card-meta-left">
 
-                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <span class="card-idx">#${index + 1}</span>
+
+                        <span class="level-badge ${(item.level || 'B2').toLowerCase()}">${item.level || 'B2'}</span>
+
+                        ${item.pos && item.pos.toLowerCase() !== 'vocabulary' ? `<span class="pos-tag">${escapeHtml(item.pos)}</span>` : ''}
+
+                    </div>
+
+                    <div class="card-meta-right">
 
                         <button class="note-btn ${hasNote ? 'has-note' : ''}" data-idx="${index}" title="${hasNote ? 'Xem/Sửa ghi chú cá nhân' : 'Thêm ghi chú cá nhân'}">
 
@@ -5314,13 +5598,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
                         </button>
 
-                        <button class="star-btn ${isStarred ? 'starred' : ''}" data-id="${escapeHtml(wordKey)}" data-word="${escapeHtml(item.word)}" title="${isStarred ? 'Xóa khỏi từ khó nhớ' : 'Đánh dấu từ khó nhớ'}" style="${isStarred ? 'color: #f59e0b !important;' : ''}">
+                        <button class="star-btn ${starClasses}" data-id="${escapeHtml(wordKey)}" data-word="${escapeHtml(item.word)}" title="${escapeHtml(starTitle)}">
 
-                            <i class="${isStarred ? 'fa-solid' : 'fa-regular'} fa-star" style="${isStarred ? 'color: #f59e0b !important; font-weight: 900 !important;' : ''}"></i>
+                            <i class="${starLevel ? 'fa-solid' : 'fa-regular'} fa-star"></i>
 
                         </button>
-
-                        <span class="level-badge ${(item.level || 'B2').toLowerCase()}">${item.level || 'B2'}</span>
 
                     </div>
 
@@ -5329,8 +5611,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="card-main">
 
                     <div class="word-title">${escapeHtml(item.word)}</div>
-
-                    <div class="pos-tag">${escapeHtml(item.pos || 'vocabulary')}</div>
 
                     <div class="word-meaning">${escapeHtml(item.meaning || '')}</div>
 
@@ -5348,7 +5628,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                        target="_blank" class="card-btn">
 
-                        <i class="fa-solid fa-book-open"></i> Tra từ
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> Cambridge
 
                     </a>
 
@@ -5372,7 +5652,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const wordId = targetBtn.dataset.id || targetBtn.dataset.word;
 
-                toggleBookmark(wordId, targetBtn);
+                handleStarButtonClick(wordId, targetBtn, targetBtn.dataset.word || '');
 
             });
 
@@ -5408,13 +5688,140 @@ document.addEventListener('DOMContentLoaded', () => {
 
     }
 
+    function renderFlipGridView() {
+        if (!flipgridCards) return;
+        flipgridCards.innerHTML = '';
+
+        if (fgDirEnViBtn && fgDirViEnBtn) {
+            fgDirEnViBtn.classList.toggle('active', flipGridDirection !== 'VI_TO_EN');
+            fgDirViEnBtn.classList.toggle('active', flipGridDirection === 'VI_TO_EN');
+        }
+
+        if (currentWords.length === 0) {
+            flipgridCards.innerHTML = buildEmptyStateHtml();
+            bindEmptyStateActions(flipgridCards);
+            return;
+        }
+
+        const isViToEn = (flipGridDirection === 'VI_TO_EN');
+
+        currentWords.forEach((item, index) => {
+            const wordKey = getWordId(item);
+            const starLevel = getBookmarkLevel(item);
+            const starClasses = starLevel ? `starred star-${starLevel}` : '';
+            const starTitle = starLevel ? `${STAR_META[starLevel].label} (${STAR_META[starLevel].colorDesc}) — Nhấp để đổi màu` : 'Đã nhớ — Nhấp để gắn sao hoặc phân loại';
+            const noteKey = String(item.id || item.word);
+            const noteText = userNotes[noteKey] || '';
+            const hasNote = noteText.length > 0;
+            const posHtml = (item.pos && item.pos.toLowerCase() !== 'vocabulary') ? `<span class="pos-tag">${escapeHtml(item.pos)}</span>` : '';
+
+            const frontMainHtml = isViToEn
+                ? `<div class="flip-front-prompt is-meaning-prompt">${escapeHtml(item.meaning || item.word)}</div>`
+                : `<div class="flip-front-prompt">${escapeHtml(item.word)}</div>`;
+
+            const backMainHtml = isViToEn
+                ? `<div class="flip-back-word-ref">${escapeHtml(item.meaning || '')}</div>
+                   <div class="flip-back-answer is-english-answer">${escapeHtml(item.word)}</div>`
+                : `<div class="flip-back-word-ref">${escapeHtml(item.word)}</div>
+                   <div class="flip-back-answer">${escapeHtml(item.meaning || '')}</div>`;
+
+            const buildTopRow = () => `
+                <div class="card-top">
+                    <div class="card-meta-left">
+                        <span class="card-idx">#${index + 1}</span>
+                        <span class="level-badge ${(item.level || 'B2').toLowerCase()}">${item.level || 'B2'}</span>
+                        ${posHtml}
+                    </div>
+                    <div class="card-meta-right">
+                        <button type="button" class="note-btn ${hasNote ? 'has-note' : ''}" data-idx="${index}" title="${hasNote ? 'Xem/Sửa ghi chú cá nhân' : 'Thêm ghi chú cá nhân'}">
+                            <i class="fa-solid fa-note-sticky"></i>
+                            ${hasNote ? '<span class="note-indicator-dot"></span>' : ''}
+                        </button>
+                        <button type="button" class="star-btn ${starClasses}" data-id="${escapeHtml(wordKey)}" data-word="${escapeHtml(item.word)}" title="${escapeHtml(starTitle)}">
+                            <i class="${starLevel ? 'fa-solid' : 'fa-regular'} fa-star"></i>
+                        </button>
+                    </div>
+                </div>`;
+
+            const card = document.createElement('div');
+            card.className = `flip-grid-card ${starLevel ? `card-star-${starLevel}` : ''}`;
+            card.innerHTML = `
+                <div class="flip-grid-card-inner">
+                    <div class="flip-grid-face flip-grid-front">
+                        ${buildTopRow()}
+                        <div class="flip-face-main">${frontMainHtml}</div>
+                        <div class="card-actions">
+                            <button type="button" class="card-btn btn-speak" data-word="${escapeHtml(item.word)}">
+                                <i class="fa-solid fa-volume-high"></i> Nghe
+                            </button>
+                            <span class="flip-status-chip"><i class="fa-solid fa-rotate"></i> Lật xem</span>
+                        </div>
+                    </div>
+                    <div class="flip-grid-face flip-grid-back">
+                        ${buildTopRow()}
+                        <div class="flip-face-main">${backMainHtml}</div>
+                        <div class="card-actions">
+                            <button type="button" class="card-btn btn-speak" data-word="${escapeHtml(item.word)}">
+                                <i class="fa-solid fa-volume-high"></i> Nghe
+                            </button>
+                            <a href="https://dictionary.cambridge.org/dictionary/english/${encodeURIComponent(item.word)}" target="_blank" class="card-btn btn-cambridge-link">
+                                <i class="fa-solid fa-arrow-up-right-from-square"></i> Cambridge
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            card.addEventListener('click', (e) => {
+                if (e.target.closest('button, a')) return;
+                card.classList.toggle('flipped');
+            });
+
+            flipgridCards.appendChild(card);
+        });
+
+        flipgridCards.querySelectorAll('.star-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const targetBtn = e.currentTarget;
+                const wordId = targetBtn.dataset.id || targetBtn.dataset.word;
+                handleStarButtonClick(wordId, targetBtn, targetBtn.dataset.word || '');
+            });
+        });
+
+        flipgridCards.querySelectorAll('.note-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idx = parseInt(btn.dataset.idx, 10);
+                if (!isNaN(idx) && currentWords[idx]) {
+                    openWordNoteModal(currentWords[idx]);
+                }
+            });
+        });
+
+        flipgridCards.querySelectorAll('.btn-speak').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                speakWord(btn.dataset.word);
+            });
+        });
+
+        flipgridCards.querySelectorAll('.btn-cambridge-link').forEach(link => {
+            link.addEventListener('click', (e) => e.stopPropagation());
+        });
+    }
+
 
 
     function renderTableView() {
 
         tableBody.innerHTML = '';
 
-        if (currentWords.length === 0) return;
+        if (currentWords.length === 0) {
+            tableBody.innerHTML = `<tr class="empty-table-row"><td colspan="7">${buildEmptyStateHtml()}</td></tr>`;
+            bindEmptyStateActions(tableBody);
+            return;
+        }
 
 
 
@@ -5422,7 +5829,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const wordKey = getWordId(item);
 
-            const isStarred = hasBookmark(item);
+            const starLevel = getBookmarkLevel(item);
+
+            const starClasses = starLevel ? `starred star-${starLevel}` : '';
+
+            const starTitle = starLevel ? `${STAR_META[starLevel].label} (${STAR_META[starLevel].colorDesc}) — Nhấp để đổi màu` : 'Đã nhớ — Nhấp để gắn sao vàng hoặc phân loại';
 
             const noteKey = String(item.id || item.word);
 
@@ -5438,9 +5849,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 <td>
 
-                    <button class="star-btn ${isStarred ? 'starred' : ''}" data-id="${escapeHtml(wordKey)}" data-word="${escapeHtml(item.word)}" title="${isStarred ? 'Xóa khỏi từ khó nhớ' : 'Đánh dấu từ khó nhớ'}" style="${isStarred ? 'color: #f59e0b !important;' : ''}">
+                    <button class="star-btn ${starClasses}" data-id="${escapeHtml(wordKey)}" data-word="${escapeHtml(item.word)}" title="${escapeHtml(starTitle)}">
 
-                        <i class="${isStarred ? 'fa-solid' : 'fa-regular'} fa-star" style="${isStarred ? 'color: #f59e0b !important; font-weight: 900 !important;' : ''}"></i>
+                        <i class="${starLevel ? 'fa-solid' : 'fa-regular'} fa-star"></i>
 
                     </button>
 
@@ -5466,7 +5877,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 <td><span class="level-badge ${(item.level || 'B2').toLowerCase()}">${item.level || 'B2'}</span></td>
 
-                <td style="color: #93c5fd; font-weight: 600;">
+                <td class="table-meaning">
 
                     ${escapeHtml(item.meaning || '')}
 
@@ -5500,7 +5911,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const wordId = targetBtn.dataset.id || targetBtn.dataset.word;
 
-                toggleBookmark(wordId, targetBtn);
+                handleStarButtonClick(wordId, targetBtn, targetBtn.dataset.word || '');
 
             });
 
@@ -5554,29 +5965,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-        const isStarred = hasBookmark(current);
+        const starLevel = getBookmarkLevel(current);
 
-        fcStarBtn.className = `fc-star-btn ${isStarred ? 'starred' : ''}`;
+        fcStarBtn.className = 'fc-star-btn';
 
-        if (isStarred) {
+        fcStarBtn.dataset.id = getWordId(current);
 
-            fcStarBtn.style.color = '#f59e0b';
+        fcStarBtn.dataset.word = current.word || '';
 
-            fcStarBtn.style.borderColor = '#f59e0b';
+        fcStarBtn.innerHTML = `<i class="${starLevel ? 'fa-solid' : 'fa-regular'} fa-star"></i>`;
 
-            fcStarBtn.style.backgroundColor = 'rgba(245, 158, 11, 0.25)';
-
-        } else {
-
-            fcStarBtn.style.color = '';
-
-            fcStarBtn.style.borderColor = '';
-
-            fcStarBtn.style.backgroundColor = '';
-
-        }
-
-        fcStarBtn.innerHTML = `<i class="${isStarred ? 'fa-solid' : 'fa-regular'} fa-star" style="${isStarred ? 'color: #f59e0b !important; font-weight: 900 !important;' : ''}"></i>`;
+        applyStarBtnVisual(fcStarBtn, starLevel);
 
 
 
@@ -5700,15 +6099,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
         btnViewCards.classList.remove('active');
 
+        if (btnViewFlipgrid) btnViewFlipgrid.classList.remove('active');
+
         btnViewTable.classList.remove('active');
 
         btnViewFlashcard.classList.remove('active');
 
         btnViewQuiz.classList.remove('active');
 
+        document.querySelectorAll('#mobile-bottom-nav .mobile-nav-item').forEach(item => {
+            item.classList.toggle('active', item.dataset.mode === mode);
+        });
+
 
 
         viewCardsContainer.classList.add('hidden');
+
+        if (viewFlipgridContainer) viewFlipgridContainer.classList.add('hidden');
 
         viewTableContainer.classList.add('hidden');
 
@@ -5734,6 +6141,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
             viewCardsContainer.classList.remove('hidden');
 
+        } else if (mode === 'flipgrid') {
+
+            if (btnViewFlipgrid) btnViewFlipgrid.classList.add('active');
+
+            if (viewFlipgridContainer) viewFlipgridContainer.classList.remove('hidden');
+
+            renderFlipGridView();
+
         } else if (mode === 'table') {
 
             btnViewTable.classList.add('active');
@@ -5756,7 +6171,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
             btnQuizRetryHeader.classList.remove('hidden');
 
-            startQuiz();
+            startQuiz(true);
+
+            setTimeout(() => {
+
+                if (viewQuizContainer) {
+
+                    viewQuizContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+                }
+
+            }, 60);
 
         }
 
@@ -5946,9 +6371,68 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let quizExecutionMode = 'PRACTICE'; // 'PRACTICE' or 'EXAM'
 
+    function updateQuizSummaryBadge() {
+        if (!quizSummaryBadge) return;
+        const modeLabel = quizExecutionMode === 'EXAM' ? '📝 Thi thử' : '⚡ Luyện tập';
+        const typeMap = {
+            MIXED: 'Hỗn hợp',
+            LISTEN_ALL: 'Nghe (trắc nghiệm)',
+            LISTEN_TO_EN: 'Nghe ➔ Anh',
+            LISTEN_TO_VI: 'Nghe ➔ Việt',
+            EN_TO_VI: 'Anh ➔ Việt',
+            VI_TO_EN: 'Việt ➔ Anh',
+            WRITE_ALL: 'Gõ từ',
+            WRITE_LISTEN: 'Nghe ➔ Gõ từ',
+            WRITE_VI_TO_EN: 'Việt ➔ Gõ từ'
+        };
+        const sourceMap = {
+            ALL: '📚 Tất cả từ vựng',
+            BOOKMARKS: '⭐ Tất cả sao',
+            STAR_RED: '🔴 Rất khó nhớ',
+            STAR_YELLOW: '🔵 Nửa nhớ nửa quên',
+            STAR_GREEN: '🟢 Hơi khó nhớ',
+            STAR_NONE: '☆ Đã nhớ'
+        };
+        const typeVal = quizTypeSelect ? quizTypeSelect.value : 'MIXED';
+        const typeLabel = typeMap[typeVal] || typeVal;
+        const sourceVal = quizSourceSelect ? quizSourceSelect.value : 'CURRENT';
+        const sourceLabel = sourceMap[sourceVal] ? ` · ${sourceMap[sourceVal]}` : '';
+        quizSummaryBadge.textContent = `${modeLabel} · ${typeLabel}${sourceLabel}`;
+    }
 
+    function updateQuizNextButtonState(isAnswered) {
+        if (!btnNextQuestion) return;
+        const isLast = currentQIdx >= quizQuestions.length - 1;
+        if (isLast) {
+            btnNextQuestion.classList.toggle('is-skip', !isAnswered);
+            btnNextQuestion.innerHTML = isAnswered
+                ? 'Xem kết quả <i class="fa-solid fa-check"></i>'
+                : 'Hoàn thành <i class="fa-solid fa-flag-checkered"></i>';
+        } else {
+            btnNextQuestion.classList.toggle('is-skip', !isAnswered);
+            btnNextQuestion.innerHTML = isAnswered
+                ? 'Câu tiếp theo <i class="fa-solid fa-arrow-right"></i>'
+                : 'Bỏ qua <i class="fa-solid fa-arrow-right"></i>';
+        }
+    }
 
-    function startQuiz() {
+    function updateQuizProgressCounters() {
+        let liveScore = 0;
+        let liveAnswered = 0;
+        quizQuestions.forEach(q => {
+            if (q._selectedId !== null && q._selectedId !== undefined) {
+                liveAnswered++;
+                if (q._isCorrect) liveScore++;
+            }
+        });
+        quizScore = liveScore;
+        if (quizLiveScoreSpan) quizLiveScoreSpan.textContent = quizScore;
+        if (quizLiveAnsweredSpan) quizLiveAnsweredSpan.textContent = liveAnswered;
+        if (quizExamAnsweredCount) quizExamAnsweredCount.textContent = liveAnswered;
+        if (quizExamTotalCount) quizExamTotalCount.textContent = quizQuestions.length;
+    }
+
+    function startQuiz(collapseDrawer = true) {
 
         const sourceMode = quizSourceSelect ? quizSourceSelect.value : 'CURRENT';
 
@@ -5957,6 +6441,13 @@ document.addEventListener('DOMContentLoaded', () => {
         quizExecutionMode = quizModeSelect ? quizModeSelect.value : 'PRACTICE';
 
         const activePool = getActiveDataset();
+
+        if (collapseDrawer && quizSetupDrawer) {
+            quizSetupDrawer.classList.add('collapsed');
+            if (btnToggleQuizSettings) btnToggleQuizSettings.classList.remove('open');
+        }
+
+        updateQuizSummaryBadge();
 
 
 
@@ -6006,35 +6497,59 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 pool = currentWords;
 
-            }
+            } else if (isStarFilterMode(activeLevel)) {
 
-        } else if (sourceMode === 'BOOKMARKS') {
-
-            pool = activePool.filter(w => hasBookmark(w.id || w.word));
-
-            if (pool.length < 4) {
-
-                showToast('Bạn cần ít nhất 4 từ trong "Từ khó nhớ" để tạo bài test!');
+                showToast('Nhóm sao đang chọn chưa có từ nào để kiểm tra!');
 
                 return;
 
             }
 
+        } else if (isStarFilterMode(sourceMode)) {
+
+            pool = activePool.filter(w => matchesStarFilter(w, sourceMode));
+
+            if (pool.length === 0) {
+
+                const groupNames = {
+                    BOOKMARKS: 'Tất cả từ gắn sao',
+                    STAR_RED: 'Rất khó nhớ (Sao đỏ)',
+                    STAR_YELLOW: 'Nửa nhớ nửa quên (Sao xanh dương)',
+                    STAR_GREEN: 'Hơi khó nhớ (Sao xanh lá)',
+                    STAR_NONE: 'Đã nhớ (Không màu)'
+                };
+
+                showToast(`Nhóm "${groupNames[sourceMode] || sourceMode}" hiện chưa có từ vựng nào!`);
+
+                return;
+
+            }
+
+            // When quizzing a star group, default to reviewing up to all words in that group (or n if larger)
+
+            qCount = Math.max(qCount, pool.length);
+
         } else if (selectedLessonIds && selectedLessonIds.length > 1) {
 
-            pool = sampleEvenlyFromSelectedLessons(selectedLessonIds, qCount, activeLevel);
+            pool = sampleEvenlyFromSelectedLessons(selectedLessonIds, qCount, sourceMode === 'ALL' ? 'ALL' : activeLevel);
 
         }
 
 
 
-        // Ultimate safety fallback: If pool has fewer than 4 words, fallback to raw Oxford 5000 dataset
+        // Ultimate safety fallback: If pool is completely empty, fallback to raw Oxford 5000 dataset
 
-        if (!pool || !Array.isArray(pool) || pool.length < 4) {
+        if (!pool || !Array.isArray(pool) || pool.length === 0) {
 
             pool = getOxford5000RawData();
 
         }
+
+
+
+        // Use the full active lesson pool for multiple-choice distractors so even 1-3 words in a star group can be quizzed!
+
+        const distractorPool = (activePool && activePool.length >= 4) ? activePool : pool;
 
 
 
@@ -6174,7 +6689,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (qType !== 'WRITE_LISTEN' && qType !== 'WRITE_VI_TO_EN') {
 
-                const distractors = generateUniqueDistractors(item, qType, pool);
+                const distractors = generateUniqueDistractors(item, qType, distractorPool);
 
                 const targetPos = shuffledPositions[idx] % 4;
 
@@ -6248,6 +6763,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         }
 
+        if (quizExamAnsweredPill) {
+            quizExamAnsweredPill.classList.toggle('hidden', quizExecutionMode !== 'EXAM');
+        }
+        if (btnQuizFinishEarly) {
+            btnQuizFinishEarly.classList.remove('hidden');
+        }
+        updateQuizProgressCounters();
+
 
 
         renderQuizQuestion();
@@ -6316,9 +6839,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         answeredState = false;
 
-        questionFeedback.classList.add('hidden');
+        if (questionFeedback) questionFeedback.classList.remove('hidden');
 
-
+        if (feedbackMsg) {
+            feedbackMsg.className = 'feedback-msg is-idle';
+            feedbackMsg.style.color = '';
+        }
 
         if (currentQIdx >= quizQuestions.length) {
 
@@ -6340,6 +6866,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const isTypingQuestion = (effectiveType === 'WRITE_LISTEN' || effectiveType === 'WRITE_VI_TO_EN');
 
+        if (feedbackMsg) {
+            feedbackMsg.innerHTML = isTypingQuestion
+                ? '<i class="fa-regular fa-keyboard"></i> Gõ từ rồi nhấn <strong>Enter</strong> để nộp (nhấn Enter lần nữa để qua câu)'
+                : '<i class="fa-regular fa-keyboard"></i> Chọn đáp án (phím 1-4) • Nhấn <strong>Enter</strong> để sang câu tiếp';
+        }
+        updateQuizNextButtonState(false);
+
 
 
         quizCurrentIdxSpan.textContent = currentQIdx + 1;
@@ -6354,6 +6887,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         qPos.textContent = `${currentWord.pos || ''} [${currentWord.level || 'B2'}]`;
 
+        if (quizQStarBtn) {
+            quizQStarBtn.dataset.id = getWordId(currentWord);
+            quizQStarBtn.dataset.word = currentWord.word || '';
+            applyStarBtnVisual(quizQStarBtn, getBookmarkLevel(currentWord));
+        }
+
 
 
         if (btnPrevQuestionHeader) {
@@ -6367,8 +6906,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (btnPrevQuestion) {
 
             btnPrevQuestion.disabled = (currentQIdx === 0);
-
-            btnPrevQuestion.style.opacity = (currentQIdx === 0) ? '0.5' : '1';
 
         }
 
@@ -6406,7 +6943,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 qTitle.textContent = currentWord.meaning || currentWord.word;
 
-                qSubtext.textContent = 'âœï¸ Nhìn nghĩa Tiếng Việt và gõ từ Tiếng Anh gốc tương ứng:';
+                qSubtext.textContent = '✍️ Nhìn nghĩa Tiếng Việt và gõ từ Tiếng Anh gốc tương ứng:';
 
             }
 
@@ -6536,6 +7073,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             answeredState = true;
 
+            updateQuizNextButtonState(true);
+
             const isCorrect = currentWord._isCorrect;
 
             const liveOptionCards = document.querySelectorAll('#options-grid .option-card');
@@ -6546,13 +7085,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (quizExecutionMode === 'EXAM') {
 
-                    feedbackMsg.className = 'feedback-msg';
+                    feedbackMsg.className = 'feedback-msg is-recorded';
 
-                    feedbackMsg.style.color = '#93c5fd';
+                    feedbackMsg.style.color = '';
 
-                    feedbackMsg.innerHTML = `ðŸ“ Đã ghi nhận từ bạn gõ: <strong>${escapeHtml(currentWord._typedAnswer || '')}</strong>. Bạn có thể sửa lại đáp án.`;
-
-                    questionFeedback.classList.remove('hidden');
+                    feedbackMsg.innerHTML = `📝 Đã ghi nhận từ bạn gõ: <strong>${escapeHtml(currentWord._typedAnswer || '')}</strong>. Bạn có thể sửa lại đáp án.`;
 
                 } else {
 
@@ -6570,11 +7107,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                         feedbackMsg.style.color = '';
 
-                        feedbackMsg.innerHTML = `âŒ Chưa chính xác. Bạn gõ: <strong>${escapeHtml(currentWord._typedAnswer || 'chưa nhập')}</strong>. Từ chuẩn là: <strong>${escapeHtml(currentWord.word)}</strong> (${escapeHtml(currentWord.meaning || '')})`;
+                        feedbackMsg.innerHTML = `❌ Chưa chính xác. Bạn gõ: <strong>${escapeHtml(currentWord._typedAnswer || 'chưa nhập')}</strong>. Từ chuẩn là: <strong>${escapeHtml(currentWord.word)}</strong> (${escapeHtml(currentWord.meaning || '')})`;
 
                     }
-
-                    questionFeedback.classList.remove('hidden');
 
                 }
 
@@ -6594,13 +7129,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     });
 
-                    feedbackMsg.className = 'feedback-msg';
+                    feedbackMsg.className = 'feedback-msg is-recorded';
 
-                    feedbackMsg.style.color = '#93c5fd';
+                    feedbackMsg.style.color = '';
 
-                    feedbackMsg.innerHTML = 'ðŸ“ Đã ghi nhận câu trả lời. Bạn có thể bấm chọn lại đáp án khác.';
-
-                    questionFeedback.classList.remove('hidden');
+                    feedbackMsg.innerHTML = '📝 Đã ghi nhận câu trả lời. Bạn có thể bấm chọn lại đáp án khác.';
 
                 } else {
 
@@ -6652,27 +7185,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
                         if (effectiveType === 'LISTEN_TO_EN') {
 
-                            feedbackMsg.innerHTML = `âŒ Chưa chính xác. Từ bạn vừa nghe là: <strong>${escapeHtml(currentWord.word)}</strong> (${escapeHtml(currentWord.meaning)})`;
+                            feedbackMsg.innerHTML = `❌ Chưa chính xác. Từ bạn vừa nghe là: <strong>${escapeHtml(currentWord.word)}</strong> (${escapeHtml(currentWord.meaning)})`;
 
                         } else if (effectiveType === 'LISTEN_TO_VI') {
 
-                            feedbackMsg.innerHTML = `âŒ Chưa chính xác. Từ <strong>${escapeHtml(currentWord.word)}</strong> có nghĩa là: <strong>${escapeHtml(currentWord.meaning)}</strong>`;
+                            feedbackMsg.innerHTML = `❌ Chưa chính xác. Từ <strong>${escapeHtml(currentWord.word)}</strong> có nghĩa là: <strong>${escapeHtml(currentWord.meaning)}</strong>`;
 
                         } else if (effectiveType === 'EN_TO_VI') {
 
-                            feedbackMsg.innerHTML = `âŒ Chưa chính xác. Đáp án đúng là: <strong>${escapeHtml(currentWord.meaning)}</strong>`;
+                            feedbackMsg.innerHTML = `❌ Chưa chính xác. Đáp án đúng là: <strong>${escapeHtml(currentWord.meaning)}</strong>`;
 
                         } else {
 
-                            feedbackMsg.innerHTML = `âŒ Chưa chính xác. Đáp án đúng là: <strong>${escapeHtml(currentWord.word)}</strong>`;
+                            feedbackMsg.innerHTML = `❌ Chưa chính xác. Đáp án đúng là: <strong>${escapeHtml(currentWord.word)}</strong>`;
 
                         }
 
                     }
-
-
-
-                    questionFeedback.classList.remove('hidden');
 
                 }
 
@@ -6691,6 +7220,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const selectedCard = liveOptionCards[selectedOptIdx];
 
         if (!selectedCard) return;
+
+        selectedCard.blur();
 
 
 
@@ -6712,6 +7243,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         answeredState = true;
 
+        updateQuizNextButtonState(true);
+
 
 
         const effectiveType = currentQuestionObj._questionType || 'EN_TO_VI';
@@ -6726,13 +7259,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-            feedbackMsg.className = 'feedback-msg';
+            feedbackMsg.className = 'feedback-msg is-recorded';
 
-            feedbackMsg.style.color = '#93c5fd';
+            feedbackMsg.style.color = '';
 
-            feedbackMsg.innerHTML = 'ðŸ“ Đã ghi nhận/thay đổi câu trả lời. Bạn có thể chọn lại đáp án khác.';
-
-            questionFeedback.classList.remove('hidden');
+            feedbackMsg.innerHTML = '📝 Đã ghi nhận/thay đổi câu trả lời. Bạn có thể chọn lại đáp án khác.';
 
         } else {
 
@@ -6782,53 +7313,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (effectiveType === 'LISTEN_TO_EN') {
 
-                    feedbackMsg.innerHTML = `âŒ Chưa chính xác. Từ bạn vừa nghe là: <strong>${escapeHtml(currentQuestionObj.word)}</strong> (${escapeHtml(currentQuestionObj.meaning)})`;
+                    feedbackMsg.innerHTML = `❌ Chưa chính xác. Từ bạn vừa nghe là: <strong>${escapeHtml(currentQuestionObj.word)}</strong> (${escapeHtml(currentQuestionObj.meaning)})`;
 
                 } else if (effectiveType === 'LISTEN_TO_VI') {
 
-                    feedbackMsg.innerHTML = `âŒ Chưa chính xác. Từ <strong>${escapeHtml(currentQuestionObj.word)}</strong> có nghĩa là: <strong>${escapeHtml(currentQuestionObj.meaning)}</strong>`;
+                    feedbackMsg.innerHTML = `❌ Chưa chính xác. Từ <strong>${escapeHtml(currentQuestionObj.word)}</strong> có nghĩa là: <strong>${escapeHtml(currentQuestionObj.meaning)}</strong>`;
 
                 } else if (effectiveType === 'EN_TO_VI') {
 
-                    feedbackMsg.innerHTML = `âŒ Chưa chính xác. Đáp án đúng là: <strong>${escapeHtml(currentQuestionObj.meaning)}</strong>`;
+                    feedbackMsg.innerHTML = `❌ Chưa chính xác. Đáp án đúng là: <strong>${escapeHtml(currentQuestionObj.meaning)}</strong>`;
 
                 } else {
 
-                    feedbackMsg.innerHTML = `âŒ Chưa chính xác. Đáp án đúng là: <strong>${escapeHtml(currentQuestionObj.word)}</strong>`;
+                    feedbackMsg.innerHTML = `❌ Chưa chính xác. Đáp án đúng là: <strong>${escapeHtml(currentQuestionObj.word)}</strong>`;
 
                 }
 
             }
 
-
-
-            questionFeedback.classList.remove('hidden');
-
         }
 
 
 
-        let liveScore = 0;
-
-        let liveAnswered = 0;
-
-        quizQuestions.forEach(q => {
-
-            if (q._selectedId !== null && q._selectedId !== undefined) {
-
-                liveAnswered++;
-
-                if (q._isCorrect) liveScore++;
-
-            }
-
-        });
-
-        quizScore = liveScore;
-
-        quizLiveScoreSpan.textContent = quizScore;
-
-        quizLiveAnsweredSpan.textContent = liveAnswered;
+        updateQuizProgressCounters();
 
     }
 
@@ -6868,17 +7375,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         answeredState = true;
 
+        updateQuizNextButtonState(true);
+
 
 
         if (quizExecutionMode === 'EXAM') {
 
-            feedbackMsg.className = 'feedback-msg';
+            feedbackMsg.className = 'feedback-msg is-recorded';
 
-            feedbackMsg.style.color = '#93c5fd';
+            feedbackMsg.style.color = '';
 
-            feedbackMsg.innerHTML = `ðŸ“ Đã ghi nhận từ bạn gõ: <strong>${escapeHtml(val.trim())}</strong>. Bấm 'Câu tiếp' để tiếp tục bài thi.`;
-
-            questionFeedback.classList.remove('hidden');
+            feedbackMsg.innerHTML = `📝 Đã ghi nhận từ bạn gõ: <strong>${escapeHtml(val.trim())}</strong>. Bấm 'Câu tiếp theo' để tiếp tục.`;
 
         } else {
 
@@ -6896,37 +7403,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 feedbackMsg.style.color = '';
 
-                feedbackMsg.innerHTML = `âŒ Chưa chính xác. Bạn đã gõ: <strong>${escapeHtml(val.trim())}</strong>. Từ chuẩn là: <strong>${escapeHtml(currentQuestionObj.word)}</strong> (${escapeHtml(currentQuestionObj.meaning || '')})`;
+                feedbackMsg.innerHTML = `❌ Chưa chính xác. Bạn đã gõ: <strong>${escapeHtml(val.trim())}</strong>. Từ chuẩn là: <strong>${escapeHtml(currentQuestionObj.word)}</strong> (${escapeHtml(currentQuestionObj.meaning || '')})`;
 
             }
-
-            questionFeedback.classList.remove('hidden');
 
         }
 
 
 
-        let liveScore = 0;
-
-        let liveAnswered = 0;
-
-        quizQuestions.forEach(q => {
-
-            if (q._selectedId !== null && q._selectedId !== undefined) {
-
-                liveAnswered++;
-
-                if (q._isCorrect) liveScore++;
-
-            }
-
-        });
-
-        quizScore = liveScore;
-
-        quizLiveScoreSpan.textContent = quizScore;
-
-        quizLiveAnsweredSpan.textContent = liveAnswered;
+        updateQuizProgressCounters();
 
     }
 
@@ -6937,6 +7422,8 @@ document.addEventListener('DOMContentLoaded', () => {
         quizQuestionBox.classList.add('hidden');
 
         quizProgressBarContainer.classList.add('hidden');
+
+        if (btnQuizFinishEarly) btnQuizFinishEarly.classList.add('hidden');
 
         quizResultsCard.classList.remove('hidden');
 
@@ -6954,7 +7441,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             } else {
 
-                wrongAnswerWordIds.add(q.id);
+                wrongAnswerWordIds.add(getWordId(q));
 
             }
 
@@ -6980,7 +7467,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } else if (pct >= 50) {
 
-            resultsMessage.textContent = 'ðŸ‘ Khá tốt! Hãy tiếp tục luyện tập để ghi nhớ lâu hơn.';
+            resultsMessage.textContent = '👍 Khá tốt! Hãy tiếp tục luyện tập để ghi nhớ lâu hơn.';
 
         } else {
 
@@ -7044,7 +7531,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             
 
-            let qTagText = 'ðŸ“ Anh ➔ Việt';
+            let qTagText = '📝 Anh ➔ Việt';
 
             let userText = 'Chưa chọn';
 
@@ -7052,7 +7539,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (qType === 'WRITE_LISTEN' || qType === 'WRITE_VI_TO_EN') {
 
-                qTagText = qType === 'WRITE_LISTEN' ? 'âœï¸ Chính tả (Nghe ➔ Gõ từ)' : 'âœï¸ Gõ từ (Việt ➔ Anh)';
+                qTagText = qType === 'WRITE_LISTEN' ? '✍️ Chính tả (Nghe ➔ Gõ từ)' : '✍️ Gõ từ (Việt ➔ Anh)';
 
                 userText = q._typedAnswer ? `Đã gõ: "${q._typedAnswer}"` : 'Chưa nhập';
 
@@ -7092,7 +7579,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const wordKey = getWordId(q);
 
-            const isStarred = hasBookmark(q);
+            const starLevel = getBookmarkLevel(q);
+
+            const starClasses = starLevel ? `starred star-${starLevel}` : '';
+
+            const starBtnLabel = starLevel ? STAR_META[starLevel].shortLabel : 'Gắn sao';
 
 
 
@@ -7168,9 +7659,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     </button>
 
-                    <button type="button" class="tool-btn-sm star-btn ${isStarred ? 'starred' : ''} btn-review-star" data-id="${escapeHtml(wordKey)}">
+                    <button type="button" class="tool-btn-sm star-btn ${starClasses} btn-review-star" data-id="${escapeHtml(wordKey)}" data-word="${escapeHtml(q.word)}">
 
-                        <i class="${isStarred ? 'fa-solid' : 'fa-regular'} fa-star"></i> Từ khó
+                        <i class="${starLevel ? 'fa-solid' : 'fa-regular'} fa-star"></i> ${escapeHtml(starBtnLabel)}
 
                     </button>
 
@@ -7198,9 +7689,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         listDiv.querySelectorAll('.btn-review-star').forEach(btn => {
 
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', (e) => {
 
-                toggleBookmark(btn.dataset.id);
+                e.stopPropagation();
+
+                handleStarButtonClick(btn.dataset.id, btn, btn.dataset.word || '');
 
             });
 
@@ -7214,13 +7707,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (wrongAnswerWordIds.size === 0) return;
 
-        wrongAnswerWordIds.forEach(id => bookmarks.add(id));
+        wrongAnswerWordIds.forEach(id => {
+
+            if (id !== undefined && id !== null && String(id).trim() !== '') {
+
+                addBookmark(String(id).trim(), 'red');
+
+            }
+
+        });
 
         saveBookmarks();
 
-        showToast(`⭐ Đã lưu ${wrongAnswerWordIds.size} từ làm sai vào "Từ khó nhớ"!`);
+        showToast(`🔴 Đã đánh dấu ${wrongAnswerWordIds.size} từ làm sai vào nhóm "Rất khó nhớ" (Sao đỏ)!`);
 
         btnSaveWrongStars.style.display = 'none';
+
+        renderExamReview();
 
     }
 
@@ -7508,85 +8011,530 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
+    // ==========================================
+    // MULTI-USER AUTH, ACCOUNT & BACKUP CONTROLLER
+    // ==========================================
+    function getUserInitials(user) {
+        const label = String((user && (user.display_name || user.username)) || 'VF').trim();
+        const parts = label.split(/\s+/).filter(Boolean);
+        if (parts.length >= 2) {
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        }
+        return label.slice(0, 2).toUpperCase();
+    }
+
+    function updateStorageStatusBadges(isOnline, storageMode) {
+        currentStorageMode = storageMode || 'local';
+        const isMongo = currentStorageMode === 'mongodb';
+        const label = isOnline
+            ? (isMongo ? 'MongoDB Cloud' : 'Backend Online')
+            : 'Máy chủ đang tắt';
+        const desc = isOnline
+            ? (isMongo ? 'Đã kết nối MongoDB Atlas — đồng bộ 24/7 theo tài khoản' : 'Đã kết nối Backend API — lưu tách biệt từng tài khoản')
+            : 'Không thể kết nối Backend API. Vui lòng chạy python server.py.';
+
+        const apiStatusBadge = document.getElementById('api-status-badge');
+        if (apiStatusBadge) {
+            apiStatusBadge.classList.toggle('is-online', isOnline);
+            apiStatusBadge.classList.toggle('is-offline', !isOnline);
+            apiStatusBadge.innerHTML = `<span class="status-dot"></span> ${label}`;
+            apiStatusBadge.title = desc;
+        }
+
+        const authStoragePill = document.getElementById('auth-storage-pill');
+        if (authStoragePill) {
+            authStoragePill.classList.toggle('is-online', isOnline);
+            authStoragePill.classList.toggle('is-offline', !isOnline);
+            authStoragePill.innerHTML = `<span class="status-dot"></span> ${isOnline ? (isMongo ? 'Sẵn sàng • MongoDB Cloud' : 'Sẵn sàng • Lưu tách biệt theo tài khoản') : 'Chưa kết nối Backend Server'}`;
+        }
+
+        const accountStorageBadge = document.getElementById('account-storage-badge');
+        if (accountStorageBadge) {
+            accountStorageBadge.innerHTML = `<i class="fa-solid fa-database"></i> ${isMongo ? 'MongoDB Cloud' : 'Local Multi-User'}`;
+        }
+    }
+
+    function resetWorkspaceMemory() {
+        userFolders = [];
+        bookmarkLevels.clear();
+        userNotes = {};
+        currentWords = [];
+        activeLessonId = null;
+        selectedLessonIds = [];
+        selectedFolderId = null;
+        activeLevel = 'ALL';
+        searchQuery = '';
+        flashcardIndex = 0;
+        quizQuestions = [];
+        currentQuestionObj = null;
+        if (searchInput) searchInput.value = '';
+        if (btnClearSearch) btnClearSearch.classList.add('hidden');
+        closeStarPopover();
+    }
+
+    function updateUserProfileDisplays(user) {
+        if (!user) return;
+        const initials = getUserInitials(user);
+        const displayName = user.display_name || user.username;
+        const handle = `@${user.username}`;
+
+        const sbAvatar = document.getElementById('sidebar-user-avatar');
+        const sbName = document.getElementById('sidebar-user-name');
+        const sbHandle = document.getElementById('sidebar-user-handle');
+        if (sbAvatar) sbAvatar.textContent = initials;
+        if (sbName) sbName.textContent = displayName;
+        if (sbHandle) sbHandle.textContent = handle;
+
+        const mAvatar = document.getElementById('account-modal-avatar');
+        const mName = document.getElementById('account-modal-name');
+        const mHandle = document.getElementById('account-modal-handle');
+        if (mAvatar) mAvatar.textContent = initials;
+        if (mName) mName.textContent = displayName;
+        if (mHandle) mHandle.textContent = handle;
+    }
+
+    function updateAccountModalStats() {
+        const badge = document.getElementById('account-stats-badge');
+        if (!badge) return;
+        let wordCount = 0;
+        userFolders.forEach(f => {
+            if (Array.isArray(f.lessons)) {
+                f.lessons.forEach(l => {
+                    if (Array.isArray(l.words)) wordCount += l.words.length;
+                });
+            }
+        });
+        badge.textContent = `${wordCount} từ • ${bookmarkLevels.size} sao • ${Object.keys(userNotes).length} ghi chú`;
+    }
+
+    function showAuthError(msg) {
+        const box = document.getElementById('auth-error-box');
+        if (!box) return;
+        if (!msg) {
+            box.textContent = '';
+            box.classList.add('hidden');
+            return;
+        }
+        box.textContent = msg;
+        box.classList.remove('hidden');
+    }
+
+    function switchAuthTab(tab) {
+        const tabLogin = document.getElementById('auth-tab-login');
+        const tabReg = document.getElementById('auth-tab-register');
+        const formLogin = document.getElementById('auth-login-form');
+        const formReg = document.getElementById('auth-register-form');
+        showAuthError('');
+
+        const isReg = tab === 'register';
+        if (tabLogin) {
+            tabLogin.classList.toggle('active', !isReg);
+            tabLogin.setAttribute('aria-selected', String(!isReg));
+        }
+        if (tabReg) {
+            tabReg.classList.toggle('active', isReg);
+            tabReg.setAttribute('aria-selected', String(isReg));
+        }
+        if (formLogin) formLogin.classList.toggle('hidden', isReg);
+        if (formReg) formReg.classList.toggle('hidden', !isReg);
+    }
+
+    function showAuthScreen(defaultTab = 'login') {
+        const authScreen = document.getElementById('auth-screen');
+        const studioLayout = document.getElementById('studio-layout');
+        const mobileNav = document.getElementById('mobile-bottom-nav');
+        const accountModal = document.getElementById('modal-account');
+
+        currentUser = null;
+        resetWorkspaceMemory();
+
+        if (accountModal) accountModal.classList.add('hidden');
+        if (studioLayout) studioLayout.classList.add('hidden');
+        if (mobileNav) mobileNav.classList.add('hidden');
+        if (authScreen) authScreen.classList.remove('hidden');
+        switchAuthTab(defaultTab);
+    }
+
+    async function enterAuthenticatedWorkspace(user, storageMode) {
+        const authScreen = document.getElementById('auth-screen');
+        const studioLayout = document.getElementById('studio-layout');
+        const mobileNav = document.getElementById('mobile-bottom-nav');
+
+        resetWorkspaceMemory();
+        currentUser = user;
+        updateUserProfileDisplays(user);
+        updateStorageStatusBadges(true, storageMode);
+
+        if (authScreen) authScreen.classList.add('hidden');
+        if (studioLayout) studioLayout.classList.remove('hidden');
+        if (mobileNav) mobileNav.classList.remove('hidden');
+
+        try {
+            const boot = await window.VocabAPI.loadBootstrap();
+            userFolders = sanitizeUserFolders(Array.isArray(boot.folders) ? boot.folders : []);
+            bookmarkLevels.clear();
+            if (boot.bookmarks) {
+                parseBookmarksDataIntoMap(boot.bookmarks, bookmarkLevels);
+            }
+            userNotes = (boot.notes && typeof boot.notes === 'object') ? { ...boot.notes } : {};
+
+            saveFoldersToLocalOnly();
+            saveBookmarksToLocalOnly();
+            saveNotesToLocalOnly();
+        } catch (err) {
+            console.error('Lỗi tải dữ liệu tài khoản:', err);
+            if (err && err.status === 401) {
+                showAuthScreen('login');
+                showAuthError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+                return;
+            }
+            showToast('Không thể tải dữ liệu từ máy chủ, thử tải lại trang.');
+        }
+
+        ensureValidFolderSelection();
+        populateActiveLessonSelect();
+        updateDatasetStats();
+        syncActiveFilterChips();
+        updateStarFilterCounts();
+        setViewMode('cards');
+        generateRandomWords(false);
+        renderCurrentView();
+        updateAccountModalStats();
+    }
+
+    async function handleUserLogout() {
+        try {
+            if (window.VocabAPI) await window.VocabAPI.logout();
+        } catch (e) {
+            // ignore network errors during logout
+        }
+        showAuthScreen('login');
+        showToast('Đã đăng xuất khỏi tài khoản.');
+    }
+
+    function openAccountModal() {
+        const modal = document.getElementById('modal-account');
+        if (!modal || !currentUser) return;
+        updateUserProfileDisplays(currentUser);
+        updateStorageStatusBadges(true, currentStorageMode);
+        updateAccountModalStats();
+        const pwMsg = document.getElementById('account-pw-msg');
+        if (pwMsg) pwMsg.classList.add('hidden');
+        const pwForm = document.getElementById('change-password-form');
+        if (pwForm) pwForm.reset();
+        modal.classList.remove('hidden');
+    }
+
+    function setupAuthAndAccountUI() {
+        const tabLogin = document.getElementById('auth-tab-login');
+        const tabReg = document.getElementById('auth-tab-register');
+        const formLogin = document.getElementById('auth-login-form');
+        const formReg = document.getElementById('auth-register-form');
+        const authThemeBtn = document.getElementById('btn-auth-toggle-theme');
+
+        if (tabLogin) tabLogin.addEventListener('click', () => switchAuthTab('login'));
+        if (tabReg) tabReg.addEventListener('click', () => switchAuthTab('register'));
+
+        if (authThemeBtn) {
+            authThemeBtn.addEventListener('click', () => {
+                applyTheme(!document.body.classList.contains('light-mode'));
+            });
+        }
+
+        document.querySelectorAll('.auth-eye-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const input = document.getElementById(btn.dataset.target);
+                if (!input) return;
+                const willShow = input.type === 'password';
+                input.type = willShow ? 'text' : 'password';
+                const icon = btn.querySelector('i');
+                if (icon) icon.className = willShow ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+            });
+        });
+
+        if (formLogin) {
+            formLogin.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                showAuthError('');
+                const username = (document.getElementById('login-username')?.value || '').trim();
+                const password = document.getElementById('login-password')?.value || '';
+                const submitBtn = document.getElementById('btn-submit-login');
+
+                if (!username || !password) {
+                    showAuthError('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
+                    return;
+                }
+
+                if (submitBtn) submitBtn.disabled = true;
+                try {
+                    const res = await window.VocabAPI.login(username, password);
+                    formLogin.reset();
+                    await enterAuthenticatedWorkspace(res.user, res.storage);
+                    showToast(`Chào mừng trở lại, ${res.user.display_name || res.user.username}!`);
+                } catch (err) {
+                    showAuthError(err.message || 'Đăng nhập thất bại. Vui lòng thử lại.');
+                } finally {
+                    if (submitBtn) submitBtn.disabled = false;
+                }
+            });
+        }
+
+        if (formReg) {
+            formReg.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                showAuthError('');
+                const username = (document.getElementById('reg-username')?.value || '').trim();
+                const displayName = (document.getElementById('reg-display-name')?.value || '').trim();
+                const password = document.getElementById('reg-password')?.value || '';
+                const confirmPw = document.getElementById('reg-password-confirm')?.value || '';
+                const submitBtn = document.getElementById('btn-submit-register');
+
+                if (password !== confirmPw) {
+                    showAuthError('Mật khẩu nhập lại không khớp.');
+                    return;
+                }
+
+                if (submitBtn) submitBtn.disabled = true;
+                try {
+                    const res = await window.VocabAPI.register(username, displayName, password);
+                    formReg.reset();
+                    await enterAuthenticatedWorkspace(res.user, res.storage);
+                    showToast(`Đã tạo tài khoản "${res.user.username}" thành công!`);
+                } catch (err) {
+                    showAuthError(err.message || 'Không thể tạo tài khoản. Vui lòng thử lại.');
+                } finally {
+                    if (submitBtn) submitBtn.disabled = false;
+                }
+            });
+        }
+
+        // Sidebar account triggers & Account modal
+        const btnOpenAccount = document.getElementById('btn-open-account-modal');
+        const btnQuickLogout = document.getElementById('btn-quick-logout');
+        const modalAccount = document.getElementById('modal-account');
+        const btnCloseAccount = document.getElementById('btn-close-account-modal');
+        const btnCloseAccountFooter = document.getElementById('btn-close-account-footer');
+        const btnModalLogout = document.getElementById('btn-modal-logout');
+
+        if (btnOpenAccount) btnOpenAccount.addEventListener('click', openAccountModal);
+        if (btnQuickLogout) {
+            btnQuickLogout.addEventListener('click', () => {
+                if (confirm('Bạn có muốn đăng xuất khỏi tài khoản hiện tại?')) {
+                    handleUserLogout();
+                }
+            });
+        }
+        if (btnModalLogout) btnModalLogout.addEventListener('click', handleUserLogout);
+
+        const closeAccountModal = () => {
+            if (modalAccount) modalAccount.classList.add('hidden');
+        };
+        if (btnCloseAccount) btnCloseAccount.addEventListener('click', closeAccountModal);
+        if (btnCloseAccountFooter) btnCloseAccountFooter.addEventListener('click', closeAccountModal);
+        if (modalAccount) {
+            modalAccount.addEventListener('click', (e) => {
+                if (e.target === modalAccount) closeAccountModal();
+            });
+        }
+
+        // Full 1-file Backup Export & Restore
+        const btnExportBackup = document.getElementById('btn-account-export-backup');
+        const btnImportBackup = document.getElementById('btn-account-import-backup');
+        const inputImportBackup = document.getElementById('input-account-import-backup');
+
+        if (btnExportBackup) {
+            btnExportBackup.addEventListener('click', async () => {
+                try {
+                    const backup = await window.VocabAPI.exportBackup();
+                    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    const dateStamp = new Date().toISOString().slice(0, 10);
+                    a.href = url;
+                    a.download = `vocabflow-backup-${backup.username || 'account'}-${dateStamp}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    showToast('Đã tải file sao lưu toàn bộ tài khoản!');
+                } catch (err) {
+                    showToast(err.message || 'Không thể xuất file sao lưu.');
+                }
+            });
+        }
+
+        if (btnImportBackup && inputImportBackup) {
+            btnImportBackup.addEventListener('click', () => inputImportBackup.click());
+            inputImportBackup.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = async (ev) => {
+                    try {
+                        const parsed = JSON.parse(ev.target.result);
+                        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.folders)) {
+                            throw new Error('File không đúng định dạng sao lưu VocabFlow.');
+                        }
+                        if (!confirm('Khôi phục file sao lưu này sẽ ghi đè dữ liệu hiện tại của tài khoản này. Bạn chắc chắn muốn tiếp tục?')) {
+                            return;
+                        }
+                        await window.VocabAPI.importBackup(parsed);
+                        await enterAuthenticatedWorkspace(currentUser, currentStorageMode);
+                        closeAccountModal();
+                        showToast('Đã khôi phục toàn bộ dữ liệu từ file sao lưu!');
+                    } catch (err) {
+                        showToast(err.message || 'File sao lưu không hợp lệ.');
+                    } finally {
+                        inputImportBackup.value = '';
+                    }
+                };
+                reader.readAsText(file, 'utf-8');
+            });
+        }
+
+        // Change Password Form
+        const pwForm = document.getElementById('change-password-form');
+        if (pwForm) {
+            pwForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const pwMsg = document.getElementById('account-pw-msg');
+                const setPwMsg = (text, isOk) => {
+                    if (!pwMsg) return;
+                    pwMsg.textContent = text;
+                    pwMsg.classList.remove('hidden', 'is-ok', 'is-err');
+                    pwMsg.classList.add(isOk ? 'is-ok' : 'is-err');
+                };
+
+                const curPw = document.getElementById('pw-current')?.value || '';
+                const newPw = document.getElementById('pw-new')?.value || '';
+                const confirmPw = document.getElementById('pw-confirm')?.value || '';
+
+                if (newPw !== confirmPw) {
+                    setPwMsg('Mật khẩu mới nhập lại không khớp.', false);
+                    return;
+                }
+
+                try {
+                    const res = await window.VocabAPI.changePassword(curPw, newPw);
+                    pwForm.reset();
+                    setPwMsg(res.message || 'Đã đổi mật khẩu thành công!', true);
+                } catch (err) {
+                    setPwMsg(err.message || 'Không thể đổi mật khẩu.', false);
+                }
+            });
+        }
+    }
+
+    async function bootstrapAuthSession() {
+        if (!window.VocabAPI) {
+            showAuthScreen('login');
+            updateStorageStatusBadges(false, 'local');
+            showAuthError('Không tìm thấy mô-đun kết nối API.');
+            return;
+        }
+        try {
+            const me = await window.VocabAPI.getMe();
+            updateStorageStatusBadges(true, me.storage);
+            if (me && me.authenticated && me.user) {
+                await enterAuthenticatedWorkspace(me.user, me.storage);
+            } else {
+                showAuthScreen('login');
+            }
+        } catch (err) {
+            showAuthScreen('login');
+            updateStorageStatusBadges(false, 'local');
+            showAuthError('Chưa kết nối được Backend Server. Hãy chạy lệnh "python server.py" rồi tải lại trang.');
+        }
+    }
+
     function initApp() {
 
         // 1. Restore theme preference (Light / Dark)
 
-        const savedTheme = localStorage.getItem('theme_preference') || 'dark';
+        const savedTheme = localStorage.getItem('theme_preference') || 'light';
 
         applyTheme(savedTheme === 'light');
 
+        // 2. Vertical Sidebar Collapse / Mobile Drawer Toggle
+        const studioLayout = document.getElementById('studio-layout');
+        const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
+        const btnOpenSidebar = document.getElementById('btn-open-sidebar');
+        const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+        const isMobileSidebarMode = () => window.innerWidth <= 980;
 
-
-        // 2. Ensure dataset is initialized from window.OXFORD_5000_DATA
-
-        if (!defaultDataset || defaultDataset.length === 0) {
-
-            if (typeof window !== 'undefined' && Array.isArray(window.OXFORD_5000_DATA) && window.OXFORD_5000_DATA.length > 0) {
-
-                defaultDataset = window.OXFORD_5000_DATA;
-
-            }
-
+        if (studioLayout && localStorage.getItem('vocab_sidebar_collapsed') === '1' && !isMobileSidebarMode()) {
+            studioLayout.classList.add('sidebar-collapsed');
         }
 
+        const closeMobileSidebar = () => {
+            if (studioLayout) studioLayout.classList.remove('sidebar-open');
+            if (sidebarBackdrop) sidebarBackdrop.classList.add('hidden');
+            document.body.classList.remove('mobile-drawer-open');
+        };
 
-
-        // 3. Load bookmarks from disk/local
-
-        try {
-
-            const savedBm = localStorage.getItem('oxford5000_bookmarks');
-
-            if (savedBm) {
-
-                const parsedBm = JSON.parse(savedBm);
-
-                if (Array.isArray(parsedBm)) {
-
-                    parsedBm.forEach(id => {
-
-                        if (id !== undefined && id !== null) bookmarks.add(String(id).trim());
-
-                    });
-
-                }
-
+        const toggleSidebarPanel = () => {
+            if (!studioLayout) return;
+            if (isMobileSidebarMode()) {
+                const willOpen = !studioLayout.classList.contains('sidebar-open');
+                studioLayout.classList.toggle('sidebar-open', willOpen);
+                if (sidebarBackdrop) sidebarBackdrop.classList.toggle('hidden', !willOpen);
+                document.body.classList.toggle('mobile-drawer-open', willOpen);
+            } else {
+                const isCollapsed = studioLayout.classList.toggle('sidebar-collapsed');
+                localStorage.setItem('vocab_sidebar_collapsed', isCollapsed ? '1' : '0');
             }
+        };
 
-        } catch (e) {
-
-            console.error('Lỗi đọc bookmarks local:', e);
-
+        if (btnToggleSidebar) btnToggleSidebar.addEventListener('click', toggleSidebarPanel);
+        if (btnOpenSidebar) btnOpenSidebar.addEventListener('click', toggleSidebarPanel);
+        const btnOpenAccountMob = document.getElementById('btn-open-account-modal');
+        [btnViewCards, btnViewFlipgrid, btnViewTable, btnViewFlashcard, btnViewQuiz, btnOpenFolderMgr, btnOpenAccountMob].forEach(b => {
+            if (b) b.addEventListener('click', () => { if (isMobileSidebarMode()) closeMobileSidebar(); });
+        });
+        if (levelChips) {
+            levelChips.forEach(c => {
+                c.addEventListener('click', () => { if (isMobileSidebarMode()) closeMobileSidebar(); });
+            });
         }
 
+        // Mobile Bottom Tab Bar navigation
+        document.querySelectorAll('#mobile-bottom-nav .mobile-nav-item').forEach(navBtn => {
+            navBtn.addEventListener('click', () => {
+                const targetMode = navBtn.dataset.mode;
+                if (targetMode) setViewMode(targetMode);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        });
 
-
-        fetch('bookmarks.json')
-
-            .then(res => res.ok ? res.json() : [])
-
-            .then(diskBookmarks => {
-
-                if (Array.isArray(diskBookmarks) && diskBookmarks.length > 0) {
-
-                    diskBookmarks.forEach(id => {
-
-                        if (id !== undefined && id !== null) bookmarks.add(String(id).trim());
-
-                    });
-
-                    saveBookmarksToLocalOnly();
-
+        // Swipe left to close mobile sidebar drawer
+        const appSidebarEl = document.getElementById('app-sidebar');
+        if (appSidebarEl) {
+            let sbTouchX = 0;
+            let sbTouchY = 0;
+            appSidebarEl.addEventListener('touchstart', (e) => {
+                if (!e.touches || e.touches.length !== 1) return;
+                sbTouchX = e.touches[0].clientX;
+                sbTouchY = e.touches[0].clientY;
+            }, { passive: true });
+            appSidebarEl.addEventListener('touchend', (e) => {
+                if (!isMobileSidebarMode() || !e.changedTouches || e.changedTouches.length !== 1) return;
+                const dx = e.changedTouches[0].clientX - sbTouchX;
+                const dy = e.changedTouches[0].clientY - sbTouchY;
+                if (dx < -60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                    closeMobileSidebar();
                 }
+            }, { passive: true });
+        }
 
-            })
+        if (sidebarBackdrop) {
+            sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+        }
 
-            .catch(e => console.log('Bookmarks disk sync:', e));
+        window.addEventListener('resize', () => {
+            if (!isMobileSidebarMode()) closeMobileSidebar();
+        });
 
-
-
-        // Word Note Modal Listeners
+        // 3. Word Note & Stats Modal Listeners
 
         if (btnCloseNoteModal) btnCloseNoteModal.addEventListener('click', closeWordNoteModal);
 
@@ -7594,47 +8542,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (btnClearNote) btnClearNote.addEventListener('click', clearCurrentNote);
 
-
-
         if (modalWordNote) {
-
             modalWordNote.addEventListener('click', (e) => {
-
                 if (e.target === modalWordNote) closeWordNoteModal();
-
             });
-
         }
-
-
 
         if (modalVocabStats) {
-
             modalVocabStats.addEventListener('click', (e) => {
-
                 if (e.target === modalVocabStats) modalVocabStats.classList.add('hidden');
-
             });
-
         }
 
-
-
-        // 4. Setup all event listeners
+        // 4. Setup workspace, auth & account event listeners
 
         setupEventListeners();
 
+        setupAuthAndAccountUI();
 
+        // 5. Authenticate & hydrate strictly per-account data from backend
 
-        // 5. Load user notes
-
-        loadUserNotes();
-
-
-
-        // 6. Load user folders and render initial vocabulary cards
-
-        loadUserFolders();
+        bootstrapAuthSession();
 
     }
 

@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0f766e">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="VocabFlow">
+    <title>VocabFlow CEFR - Không Gian Học Từ Vựng Tiếng Anh Thông Minh</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <link rel="apple-touch-icon" href="icon.svg">
+    <!-- Typography & Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="css/styles.css?v=5.5">
+    <!-- Third party libraries for docx and image OCR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.js"></script>
+</head>
+<body>
+    <!-- ================================================
+         AUTHENTICATION SCREEN (LOGIN / REGISTER — NO EMAIL REQUIRED)
+         ================================================ -->
+    <section id="auth-screen" class="auth-screen" aria-label="Đăng nhập hoặc đăng ký tài khoản">
+        <button type="button" id="btn-auth-toggle-theme" class="theme-toggle-btn auth-theme-btn" title="Chuyển Giao diện Sáng / Tối">
+            <i class="fa-solid fa-sun"></i> <span id="auth-theme-text">Sáng</span>
+        </button>
+
+        <div class="auth-card">
+            <div class="auth-brand">
+                <div class="brand-icon auth-brand-icon"><i class="fa-solid fa-graduation-cap"></i></div>
+                <div class="auth-brand-text">
+                    <h1>VocabFlow <span class="brand-cefr-pill">CEFR</span></h1>
+                    <p>Học từ vựng thông minh • Lưu riêng theo tài khoản</p>
+                </div>
+            </div>
+
+            <div class="auth-tabs" role="tablist">
+                <button type="button" id="auth-tab-login" class="auth-tab-btn active" role="tab" aria-selected="true">
+                    <i class="fa-solid fa-right-to-bracket"></i> Đăng nhập
+                </button>
+                <button type="button" id="auth-tab-register" class="auth-tab-btn" role="tab" aria-selected="false">
+                    <i class="fa-solid fa-user-plus"></i> Đăng ký mới
+                </button>
+            </div>
+
+            <div id="auth-error-box" class="auth-error-box hidden" role="alert"></div>
+
+            <!-- Login Form -->
+            <form id="auth-login-form" class="auth-form" autocomplete="on">
+                <div class="auth-field">
+                    <label for="login-username">Tên đăng nhập</label>
+                    <div class="auth-input-wrap">
+                        <i class="fa-regular fa-user auth-input-icon"></i>
+                        <input type="text" id="login-username" placeholder="Nhập tên đăng nhập (ví dụ: tuyetvan)" autocomplete="username" required>
+                    </div>
+                </div>
+
+                <div class="auth-field">
+                    <label for="login-password">Mật khẩu</label>
+                    <div class="auth-input-wrap">
+                        <i class="fa-solid fa-lock auth-input-icon"></i>
+                        <input type="password" id="login-password" placeholder="Nhập mật khẩu" autocomplete="current-password" required>
+                        <button type="button" class="auth-eye-btn" data-target="login-password" aria-label="Hiện/ẩn mật khẩu">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" id="btn-submit-login" class="btn-primary auth-submit-btn">
+                    <i class="fa-solid fa-right-to-bracket"></i> Đăng nhập
+                </button>
+            </form>
+
+            <!-- Register Form -->
+            <form id="auth-register-form" class="auth-form hidden" autocomplete="on">
+                <div class="auth-field">
+                    <label for="reg-username">Tên đăng nhập <span class="auth-label-hint">(không cần Email)</span></label>
+                    <div class="auth-input-wrap">
+                        <i class="fa-regular fa-user auth-input-icon"></i>
+                        <input type="text" id="reg-username" placeholder="Ví dụ: minhanh01 (viết liền không dấu)" autocomplete="username" required minlength="3" maxlength="32">
+                    </div>
+                </div>
+
+                <div class="auth-field">
+                    <label for="reg-display-name">Tên hiển thị <span class="auth-label-hint">(tùy chọn)</span></label>
+                    <div class="auth-input-wrap">
+                        <i class="fa-regular fa-id-badge auth-input-icon"></i>
+                        <input type="text" id="reg-display-name" placeholder="Ví dụ: Minh Anh" maxlength="48">
+                    </div>
+                </div>
+
+                <div class="auth-field">
+                    <label for="reg-password">Mật khẩu <span class="auth-label-hint">(tối thiểu 6 ký tự)</span></label>
+                    <div class="auth-input-wrap">
+                        <i class="fa-solid fa-lock auth-input-icon"></i>
+                        <input type="password" id="reg-password" placeholder="Tạo mật khẩu riêng" autocomplete="new-password" required minlength="6">
+                        <button type="button" class="auth-eye-btn" data-target="reg-password" aria-label="Hiện/ẩn mật khẩu">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="auth-field">
+                    <label for="reg-password-confirm">Nhập lại mật khẩu</label>
+                    <div class="auth-input-wrap">
+                        <i class="fa-solid fa-shield-halved auth-input-icon"></i>
+                        <input type="password" id="reg-password-confirm" placeholder="Nhập lại mật khẩu lần nữa" autocomplete="new-password" required minlength="6">
+                    </div>
+                </div>
+
+                <div class="auth-info-note">
+                    <i class="fa-solid fa-circle-info"></i>
+                    <span>Tài khoản mới sẽ bắt đầu với danh sách từ vựng trống và lưu tách biệt hoàn toàn với các tài khoản khác.</span>
+                </div>
+
+                <button type="submit" id="btn-submit-register" class="btn-primary auth-submit-btn">
+                    <i class="fa-solid fa-user-plus"></i> Tạo tài khoản miễn phí
+                </button>
+            </form>
+
+            <div class="auth-footer-meta">
+                <span id="auth-storage-pill" class="auth-storage-pill">
+                    <span class="status-dot"></span> Đang kiểm tra kết nối...
+                </span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Mobile Drawer Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+
+    <!-- Full-Bleed 2-Pane Atelier App Shell -->
+    <div id="studio-layout" class="studio-layout hidden">
+        <!-- ================================================
+             LEFT VERTICAL SIDEBAR (FULL-HEIGHT RAIL)
+             ================================================ -->
+        <aside id="app-sidebar" class="app-sidebar workspace-hub" aria-label="Thanh điều khiển học tập">
+            <!-- Brand Header inside Sidebar -->
+            <div class="sidebar-brand-bar">
+                <div class="logo-area">
+                    <div class="logo-icon">
+                        <i class="fa-solid fa-graduation-cap"></i>
+                    </div>
+                    <div class="logo-copy">
+                        <div class="logo-title-row">
+                            <h1 id="app-title-display">VocabFlow</h1>
+                            <span class="brand-cefr-pill">CEFR</span>
+                        </div>
+                        <p class="subtitle">Từ vựng & kiểm tra thông minh</p>
+                    </div>
+                </div>
+                <button type="button" id="btn-toggle-sidebar" class="sidebar-icon-btn" title="Thu gọn thanh bên" aria-label="Thu gọn thanh bên">
+                    <i class="fa-solid fa-angles-left"></i>
+                </button>
+            </div>
+
+            <!-- Scrollable Sidebar Controls -->
+            <div class="sidebar-scroll-area">
+                <!-- Section 1: Lesson Selector & Utilities -->
+                <section class="sidebar-section lesson-bar-card">
+                    <div class="sidebar-section-label">Bài học đang chọn</div>
+
+                    <div class="lesson-picker-container">
+                        <button type="button" id="btn-open-multi-lesson-picker" class="multi-lesson-picker-btn" title="Tích chọn một hoặc nhiều bài học để ôn chung">
+                            <span id="multi-lesson-picker-label"><i class="fa-solid fa-layer-group"></i> Chọn bài học</span>
+                            <i class="fa-solid fa-chevron-down caret-icon"></i>
+                        </button>
+
+                        <!-- Inline Accordion Multi-Lesson List -->
+                        <div id="multi-lesson-dropdown" class="multi-lesson-dropdown hidden">
+                            <div class="multi-lesson-dropdown-header">
+                                <span>Chọn bài ôn chung</span>
+                                <div class="multi-lesson-dropdown-actions">
+                                    <button type="button" id="btn-multi-lesson-select-all" class="tool-btn-sm">Tất cả</button>
+                                    <button type="button" id="btn-multi-lesson-deselect-all" class="tool-btn-sm">Bỏ chọn</button>
+                                </div>
+                            </div>
+                            <div id="multi-lesson-checkboxes-container" class="multi-lesson-checkboxes-list">
+                                <!-- Rendered by JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="sidebar-quick-actions">
+                        <button type="button" id="btn-open-folder-mgr" class="sidebar-folder-btn">
+                            <i class="fa-solid fa-folder-tree"></i> Quản lý Thư Mục & Bài Học
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Section 2: All Study Modes in Left Sidebar -->
+                <section class="sidebar-section sidebar-modes-section">
+                    <div class="sidebar-section-label">Chế độ học</div>
+                    <div class="view-toggle sidebar-view-grid" role="tablist" aria-label="Chế độ học">
+                        <button type="button" class="toggle-btn sidebar-mode-btn active" id="btn-view-cards" title="Xem dạng thẻ đầy đủ nghĩa">
+                            <i class="fa-solid fa-grip"></i> Thẻ
+                        </button>
+                        <button type="button" class="toggle-btn sidebar-mode-btn" id="btn-view-flipgrid" title="Lưới thẻ ẩn nghĩa — nhấp từng thẻ để lật xem nghĩa">
+                            <i class="fa-solid fa-eye-slash"></i> Thẻ Lật
+                        </button>
+                        <button type="button" class="toggle-btn sidebar-mode-btn" id="btn-view-table" title="Xem dạng bảng">
+                            <i class="fa-solid fa-list-ul"></i> Bảng
+                        </button>
+                        <button type="button" class="toggle-btn sidebar-mode-btn" id="btn-view-flashcard" title="Chế độ Lật thẻ từng từ">
+                            <i class="fa-solid fa-clone"></i> Lật Thẻ
+                        </button>
+                    </div>
+                    <button type="button" class="toggle-btn quiz-btn-toggle sidebar-quiz-btn" id="btn-view-quiz" title="Làm bài kiểm tra trắc nghiệm & gõ từ">
+                        <span class="sidebar-quiz-left">
+                            <span class="sidebar-quiz-icon-badge"><i class="fa-solid fa-pen-to-square"></i></span>
+                            <span class="sidebar-quiz-copy">
+                                <span class="sidebar-quiz-title">Kiểm Tra Từ Vựng</span>
+                                <span class="sidebar-quiz-sub">Trắc nghiệm &amp; Gõ từ</span>
+                            </span>
+                        </span>
+                        <span class="sidebar-quiz-arrow-chip"><i class="fa-solid fa-arrow-right"></i></span>
+                    </button>
+                </section>
+
+                <!-- Section 3: Vertical Star Classification Nav -->
+                <section class="sidebar-section star-filter-bar" id="star-filter-bar">
+                    <div class="sidebar-section-label">Phân loại theo sao</div>
+                    <div class="star-filter-chips">
+                        <button type="button" class="level-chip star-filter-chip chip-all-words active" data-level="ALL" title="Tất cả từ vựng (Bao gồm cả từ chưa nhớ và đã nhớ)">
+                            <span class="star-chip-left"><i class="fa-solid fa-layer-group"></i> Tất cả từ vựng</span>
+                            <span class="star-chip-count" id="count-all-words">0</span>
+                        </button>
+                        <button type="button" class="level-chip star-filter-chip chip-star-all" data-level="BOOKMARKS" title="Tất cả từ đã gắn sao (Xanh lá + Xanh dương + Đỏ)">
+                            <span class="star-chip-left"><i class="fa-solid fa-star"></i> Tất cả sao</span>
+                            <span class="star-chip-count" id="count-star-all">0</span>
+                        </button>
+                        <button type="button" class="level-chip star-filter-chip chip-star-red" data-level="STAR_RED" title="Từ rất khó nhớ (Sao đỏ)">
+                            <span class="star-chip-left"><i class="fa-solid fa-star"></i> Rất khó nhớ</span>
+                            <span class="star-chip-count" id="count-star-red">0</span>
+                        </button>
+                        <button type="button" class="level-chip star-filter-chip chip-star-yellow" data-level="STAR_YELLOW" title="Từ trung bình - nửa nhớ nửa quên (Sao xanh dương)">
+                            <span class="star-chip-left"><i class="fa-solid fa-star"></i> Nửa nhớ nửa quên</span>
+                            <span class="star-chip-count" id="count-star-yellow">0</span>
+                        </button>
+                        <button type="button" class="level-chip star-filter-chip chip-star-green" data-level="STAR_GREEN" title="Từ hơi khó nhớ (Sao xanh lá)">
+                            <span class="star-chip-left"><i class="fa-solid fa-star"></i> Hơi khó nhớ</span>
+                            <span class="star-chip-count" id="count-star-green">0</span>
+                        </button>
+                        <button type="button" class="level-chip star-filter-chip chip-star-none" data-level="STAR_NONE" title="Từ đã nhớ (Ngôi sao không màu)">
+                            <span class="star-chip-left"><i class="fa-regular fa-star"></i> Đã nhớ</span>
+                            <span class="star-chip-count" id="count-star-none">0</span>
+                        </button>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Pinned Sidebar Footer: User Account Card + Status + Theme -->
+            <div class="sidebar-footer-stack">
+                <div class="sidebar-user-card">
+                    <button type="button" id="btn-open-account-modal" class="sidebar-user-main" title="Quản lý tài khoản, sao lưu & đổi mật khẩu">
+                        <span id="sidebar-user-avatar" class="sidebar-user-avatar">TV</span>
+                        <span class="sidebar-user-meta">
+                            <strong id="sidebar-user-name">Tài khoản</strong>
+                            <small id="sidebar-user-handle">@username</small>
+                        </span>
+                        <i class="fa-solid fa-gear sidebar-user-gear"></i>
+                    </button>
+                    <button type="button" id="btn-quick-logout" class="sidebar-logout-btn" title="Đăng xuất tài khoản" aria-label="Đăng xuất">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                    </button>
+                </div>
+
+                <div class="sidebar-footer">
+                    <span id="api-status-badge" class="api-status-badge" title="Trạng thái kết nối Backend API">
+                        <span class="status-dot"></span> Đang kết nối...
+                    </span>
+                    <button type="button" id="btn-toggle-theme" class="theme-toggle-btn" title="Chuyển Giao diện Sáng / Tối">
+                        <i class="fa-solid fa-sun"></i> <span id="theme-btn-text">Sáng</span>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ================================================
+             RIGHT MAIN STUDY STAGE
+             ================================================ -->
+        <main class="app-main">
+            <!-- Clean Single-Row Sticky Top Toolbar -->
+            <header class="output-header-bar">
+                <div class="result-info">
+                    <button type="button" id="btn-open-sidebar" class="sidebar-open-btn" title="Mở thanh điều khiển" aria-label="Mở thanh điều khiển">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
+                    <h2><span id="result-count">10</span> từ vựng</h2>
+                    <span class="view-mode-badge" id="current-filter-badge" title="Nhấp để quay lại xem tất cả từ">Nhóm: Tất cả</span>
+                </div>
+
+                <!-- Centered Search + Enlarged Count & Random Generate Controls -->
+                <div class="topbar-center-controls">
+                    <div class="search-input-wrapper topbar-search">
+                        <i class="fa-solid fa-magnifying-glass search-lead-icon" aria-hidden="true"></i>
+                        <input type="text" id="vocab-search-input" placeholder="Tìm từ Tiếng Anh hoặc Nghĩa...">
+                        <button type="button" id="btn-clear-search" class="clear-search-btn hidden" title="Xóa tìm kiếm">&times;</button>
+                    </div>
+
+                    <div class="topbar-filter-group">
+                        <div class="n-input-shell topbar-n-input" title="Số lượng từ muốn tạo">
+                            <span class="n-input-prefix">n</span>
+                            <input type="number" id="vocab-n-input" min="1" max="1999" value="10" aria-label="Số lượng từ">
+                        </div>
+                        <button type="button" id="btn-generate" class="btn-primary topbar-generate-btn">
+                            <i class="fa-solid fa-shuffle"></i> Tạo ngẫu nhiên
+                        </button>
+                    </div>
+                </div>
+
+                <div class="toolbar-actions">
+                    <div class="export-btns">
+                        <button type="button" class="tool-btn danger-btn hidden" id="btn-clear-bookmarks" title="Xóa đánh dấu nhóm sao đang chọn">
+                            <i class="fa-solid fa-trash-can"></i> Bỏ đánh dấu
+                        </button>
+                        <button type="button" class="tool-btn" id="btn-copy" title="Sao chép danh sách">
+                            <i class="fa-regular fa-copy"></i> Sao chép
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Study Stage Body -->
+            <div class="stage-content">
+                <!-- 1. Grid Cards View -->
+                <div id="view-cards-container" class="cards-grid"></div>
+
+                <!-- 1b. Flip-Cards Grid View (Hidden Meaning — Click Card to Flip) -->
+                <div id="view-flipgrid-container" class="flipgrid-section hidden">
+                    <div class="flipgrid-toolbar">
+                        <div class="flipgrid-dir-group">
+                            <span class="flipgrid-toolbar-label"><i class="fa-solid fa-repeat"></i> Mặt trước:</span>
+                            <div class="fc-dir-btn-group">
+                                <button type="button" class="fc-dir-btn active" id="fg-dir-en-vi" data-dir="EN_TO_VI">Tiếng Anh (ẩn nghĩa)</button>
+                                <button type="button" class="fc-dir-btn" id="fg-dir-vi-en" data-dir="VI_TO_EN">Nghĩa Việt (ẩn từ)</button>
+                            </div>
+                        </div>
+                        <div class="flipgrid-bulk-actions">
+                            <button type="button" id="btn-flipgrid-reveal-all" class="tool-btn-sm">
+                                <i class="fa-regular fa-eye"></i> Lật mở tất cả
+                            </button>
+                            <button type="button" id="btn-flipgrid-hide-all" class="tool-btn-sm">
+                                <i class="fa-regular fa-eye-slash"></i> Úp lại tất cả
+                            </button>
+                        </div>
+                    </div>
+                    <div id="flipgrid-cards" class="cards-grid flip-cards-grid"></div>
+                </div>
+
+                <!-- 2. Table View -->
+                <div id="view-table-container" class="table-container hidden">
+                    <table class="vocab-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 52px; text-align: center;">Sao</th>
+                                <th style="width: 54px;">#</th>
+                                <th>Từ vựng</th>
+                                <th>Loại từ</th>
+                                <th>Cấp độ</th>
+                                <th>Nghĩa tiếng Việt</th>
+                                <th style="width: 110px; text-align: center;">Phát âm</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-body"></tbody>
+                    </table>
+                </div>
+
+                <!-- 3. Flashcard Flip Mode -->
+                <div id="view-flashcard-container" class="flashcard-deck hidden">
+                    <div class="flashcard-toolbar">
+                        <div class="fc-dir-switcher">
+                            <span class="fc-toolbar-label"><i class="fa-solid fa-right-left"></i> Chiều lật thẻ</span>
+                            <div class="fc-dir-btn-group">
+                                <button type="button" class="fc-dir-btn active" id="fc-dir-en-vi" data-dir="EN_TO_VI" title="Mặt trước: Tiếng Anh ➔ Mặt sau: Nghĩa Tiếng Việt">
+                                    Anh ➔ Việt
+                                </button>
+                                <button type="button" class="fc-dir-btn" id="fc-dir-vi-en" data-dir="VI_TO_EN" title="Mặt trước: Nghĩa Tiếng Việt ➔ Mặt sau: Tiếng Anh">
+                                    Việt ➔ Anh
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flashcard-box">
+                        <div class="flashcard-inner" id="flashcard-element">
+                            <div class="flashcard-front">
+                                <button type="button" class="fc-star-btn" id="fc-star-btn" title="Phân loại mức độ nhớ"><i class="fa-regular fa-star"></i></button>
+                                <div class="card-num" id="fc-num">1 / 10</div>
+                                <div class="fc-word" id="fc-word">word</div>
+                                <div class="fc-pos" id="fc-pos">n.</div>
+                                <div class="fc-hint"><i class="fa-regular fa-hand-pointer"></i> Chạm thẻ hoặc nhấn <kbd>Space</kbd> để lật</div>
+                            </div>
+                            <div class="flashcard-back">
+                                <div class="fc-badge" id="fc-level">B2</div>
+                                <div class="fc-back-title" id="fc-word-back">word</div>
+                                <div class="fc-meaning" id="fc-meaning">nghĩa tiếng Việt</div>
+                                <div class="fc-dict-actions">
+                                    <button type="button" class="fc-speak-btn" id="fc-btn-speak"><i class="fa-solid fa-volume-high"></i> Nghe</button>
+                                    <button type="button" class="fc-speak-btn" id="fc-btn-note"><i class="fa-solid fa-note-sticky"></i> Ghi chú</button>
+                                    <a class="fc-dict-link" id="fc-dict-cambridge" target="_blank" href="#"><i class="fa-solid fa-arrow-up-right-from-square"></i> Từ điển</a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flashcard-nav">
+                        <button type="button" class="fc-nav-btn" id="fc-prev"><i class="fa-solid fa-chevron-left"></i> Từ trước</button>
+                        <span class="fc-counter-pill" id="fc-counter">1 / 10</span>
+                        <button type="button" class="fc-nav-btn" id="fc-next">Từ tiếp <i class="fa-solid fa-chevron-right"></i></button>
+                    </div>
+                </div>
+
+                <!-- 4. Multiple Choice Quiz / Test Mode -->
+                <div id="view-quiz-container" class="quiz-container hidden">
+                    <!-- Compact Quiz Header & Collapsible Configuration -->
+                    <div class="quiz-header-card">
+                        <div class="quiz-compact-bar">
+                            <div class="quiz-compact-left">
+                                <div class="quiz-progress-pill">
+                                    <span>Câu <strong id="quiz-current-idx">1</strong> / <strong id="quiz-total-idx">10</strong></span>
+                                </div>
+                                <span id="quiz-live-score-container" class="quiz-stat-pill">
+                                    Điểm: <strong id="quiz-live-score">0</strong> / <span id="quiz-live-answered">0</span>
+                                </span>
+                                <span id="quiz-exam-answered-pill" class="quiz-stat-pill hidden">
+                                    Đã làm: <strong id="quiz-exam-answered-count">0</strong> / <span id="quiz-exam-total-count">10</span>
+                                </span>
+                                <span id="quiz-summary-badge" class="quiz-config-summary"></span>
+                            </div>
+
+                            <div class="quiz-compact-actions">
+                                <button type="button" id="btn-toggle-quiz-settings" class="tool-btn-sm quiz-settings-toggle-btn" title="Mở / ẩn cài đặt bài kiểm tra">
+                                    <i class="fa-solid fa-sliders"></i> Cài đặt <i class="fa-solid fa-chevron-down settings-caret"></i>
+                                </button>
+                                <button type="button" id="btn-quiz-retry-header" class="tool-btn-sm hidden" title="Tạo bộ câu hỏi mới">
+                                    <i class="fa-solid fa-rotate-right"></i> Đề mới
+                                </button>
+                                <button type="button" id="btn-quiz-finish-early" class="tool-btn-sm quiz-finish-btn hidden" title="Nộp bài và xem kết quả ngay">
+                                    <i class="fa-solid fa-flag-checkered"></i> Nộp bài
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Slim Progress Bar -->
+                        <div id="quiz-progress-bar-container" class="quiz-progress-bar-container hidden">
+                            <div class="quiz-progress-track">
+                                <div id="quiz-progress-fill" class="quiz-progress-fill" style="width: 0%;"></div>
+                            </div>
+                        </div>
+
+                        <!-- Collapsible Quiz Settings Drawer -->
+                        <div id="quiz-setup-drawer" class="quiz-setup-drawer collapsed">
+                            <div class="quiz-setup">
+                                <div class="quiz-setup-group">
+                                    <label for="quiz-source-select"><i class="fa-solid fa-layer-group"></i> Nguồn câu hỏi</label>
+                                    <select id="quiz-source-select" class="quiz-select">
+                                        <option value="CURRENT">Từ danh sách đang hiển thị / vừa tạo</option>
+                                        <option value="ALL">📚 Tất cả từ vựng (Chưa nhớ + Đã nhớ)</option>
+                                        <option value="BOOKMARKS">⭐ Tất cả từ gắn sao (Khó nhớ)</option>
+                                        <option value="STAR_RED">🔴 Rất khó nhớ (Sao đỏ)</option>
+                                        <option value="STAR_YELLOW">🔵 Nửa nhớ nửa quên (Sao xanh dương)</option>
+                                        <option value="STAR_GREEN">🟢 Hơi khó nhớ (Sao xanh lá)</option>
+                                        <option value="STAR_NONE">☆ Đã nhớ (Không màu)</option>
+                                    </select>
+                                </div>
+                                <div class="quiz-setup-group">
+                                    <label for="quiz-mode-select"><i class="fa-solid fa-graduation-cap"></i> Chế độ kiểm tra</label>
+                                    <select id="quiz-mode-select" class="quiz-select">
+                                        <option value="PRACTICE">⚡ Luyện tập (Xem đáp án tức thì)</option>
+                                        <option value="EXAM">📝 Thi thử (Xem điểm & đáp án sau khi nộp)</option>
+                                    </select>
+                                </div>
+                                <div class="quiz-setup-group">
+                                    <label for="quiz-type-select"><i class="fa-solid fa-sliders"></i> Dạng câu hỏi</label>
+                                    <select id="quiz-type-select" class="quiz-select">
+                                        <option value="MIXED">🔀 Hỗn hợp tất cả dạng câu hỏi</option>
+                                        <option value="LISTEN_ALL">🔊 Nghe phát âm (Tất cả trắc nghiệm)</option>
+                                        <option value="LISTEN_TO_EN">🔊 Nghe phát âm ➔ Chọn từ Tiếng Anh</option>
+                                        <option value="LISTEN_TO_VI">🔊 Nghe phát âm ➔ Chọn nghĩa Tiếng Việt</option>
+                                        <option value="EN_TO_VI">📝 Từ Tiếng Anh ➔ Chọn nghĩa Tiếng Việt</option>
+                                        <option value="VI_TO_EN">🔤 Nghĩa Tiếng Việt ➔ Chọn từ Tiếng Anh</option>
+                                        <option value="WRITE_ALL">✍️ Tất cả dạng gõ/viết từ vựng</option>
+                                        <option value="WRITE_LISTEN">✍️ Nghe phát âm ➔ Gõ từ Tiếng Anh (Chính tả)</option>
+                                        <option value="WRITE_VI_TO_EN">✍️ Nghĩa Tiếng Việt ➔ Gõ từ Tiếng Anh gốc</option>
+                                    </select>
+                                </div>
+                                <button type="button" id="btn-start-quiz" class="btn-primary quiz-start-btn">
+                                    <i class="fa-solid fa-play"></i> Bắt đầu bài kiểm tra
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Active Question Card -->
+                    <div id="quiz-question-box" class="quiz-question-box hidden">
+                        <div class="question-header">
+                            <span class="question-tag" id="q-tag">CÂU HỎI 1</span>
+                            <div class="question-header-right">
+                                <button type="button" id="quiz-q-star-btn" class="star-btn quiz-q-star-btn" title="Phân loại mức độ nhớ (Nhấp để gắn sao / đổi màu)">
+                                    <i class="fa-regular fa-star"></i>
+                                </button>
+                                <span class="question-pos" id="q-pos">n. [B2]</span>
+                            </div>
+                        </div>
+
+                        <div class="question-title" id="q-title">word / nghĩa</div>
+                        <p class="question-subtext" id="q-subtext">Chọn đáp án đúng nhất trong 4 lựa chọn dưới đây:</p>
+
+                        <!-- 4 Multiple Choice Options (A, B, C, D) -->
+                        <div class="options-grid" id="options-grid">
+                            <button type="button" class="option-card" data-opt="0">
+                                <span class="opt-letter">A</span>
+                                <span class="opt-text" id="opt-text-0">...</span>
+                            </button>
+                            <button type="button" class="option-card" data-opt="1">
+                                <span class="opt-letter">B</span>
+                                <span class="opt-text" id="opt-text-1">...</span>
+                            </button>
+                            <button type="button" class="option-card" data-opt="2">
+                                <span class="opt-letter">C</span>
+                                <span class="opt-text" id="opt-text-2">...</span>
+                            </button>
+                            <button type="button" class="option-card" data-opt="3">
+                                <span class="opt-letter">D</span>
+                                <span class="opt-text" id="opt-text-3">...</span>
+                            </button>
+                        </div>
+
+                        <!-- Typing / Dictation Input Box -->
+                        <div id="quiz-typing-container" class="quiz-typing-container hidden">
+                            <div class="typing-input-wrapper">
+                                <i class="fa-solid fa-keyboard typing-icon"></i>
+                                <input type="text" id="quiz-typing-input" class="quiz-typing-input" placeholder="Gõ từ Tiếng Anh tại đây (Ví dụ: hello)..." autocomplete="off" spellcheck="false">
+                                <button type="button" id="btn-submit-typing" class="btn-primary-sm btn-submit-typing">
+                                    <i class="fa-solid fa-paper-plane"></i> Nộp bài (Enter)
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Always-Visible Sticky Footer: Feedback + Navigation -->
+                        <div id="question-feedback" class="question-feedback">
+                            <div class="feedback-msg is-idle" id="feedback-msg">
+                                <i class="fa-regular fa-keyboard"></i> Chọn đáp án (phím 1-4) • Nhấn <strong>Enter</strong> để sang câu tiếp
+                            </div>
+                            <div class="quiz-nav-btns">
+                                <button type="button" id="btn-prev-question" class="tool-btn quiz-nav-prev" title="Quay lại câu trước (Phím ◄)">
+                                    <i class="fa-solid fa-arrow-left"></i> Câu trước
+                                </button>
+                                <button type="button" id="btn-next-question" class="btn-primary quiz-nav-next is-skip" title="Sang câu tiếp theo (Enter hoặc Phím ►)">
+                                    Bỏ qua <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quiz Summary Results Card -->
+                    <div id="quiz-results-card" class="quiz-results-card hidden">
+                        <div class="results-icon">
+                            <i class="fa-solid fa-trophy"></i>
+                        </div>
+                        <h2>Hoàn thành bài kiểm tra!</h2>
+                        <div class="score-circle">
+                            <span id="final-score-percent">80%</span>
+                            <small id="final-score-text">8 / 10 câu đúng</small>
+                        </div>
+
+                        <p id="results-message" class="results-message">Tuyệt vời! Bạn đang ghi nhớ từ vựng rất tốt.</p>
+
+                        <div class="results-actions">
+                            <button type="button" id="btn-retry-quiz" class="btn-primary">
+                                <i class="fa-solid fa-rotate-right"></i> Làm lại bài thi
+                            </button>
+                            <button type="button" id="btn-save-wrong-stars" class="tool-btn highlight-btn">
+                                <i class="fa-solid fa-star"></i> Đánh dấu từ làm sai vào "Rất khó nhớ"
+                            </button>
+                        </div>
+
+                        <!-- Detailed Exam Review Breakdown -->
+                        <div id="exam-review-container" class="exam-review-container hidden"></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Mobile Fixed Bottom Tab Bar (Visible only on phones <= 768px) -->
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav hidden" aria-label="Điều hướng nhanh trên điện thoại">
+        <button type="button" class="mobile-nav-item active" data-mode="cards">
+            <i class="fa-solid fa-grip"></i>
+            <span>Thẻ</span>
+        </button>
+        <button type="button" class="mobile-nav-item" data-mode="flipgrid">
+            <i class="fa-solid fa-eye-slash"></i>
+            <span>Thẻ Lật</span>
+        </button>
+        <button type="button" class="mobile-nav-item" data-mode="table">
+            <i class="fa-solid fa-list-ul"></i>
+            <span>Bảng</span>
+        </button>
+        <button type="button" class="mobile-nav-item" data-mode="flashcard">
+            <i class="fa-solid fa-clone"></i>
+            <span>Lật Thẻ</span>
+        </button>
+        <button type="button" class="mobile-nav-item is-quiz" data-mode="quiz">
+            <i class="fa-solid fa-pen-to-square"></i>
+            <span>Kiểm Tra</span>
+        </button>
+    </nav>
+
+    <!-- ========================================== -->
+    <!-- MODAL 1: QUẢN LÝ THƯ MỤC & BÀI HỌC -->
+    <!-- ========================================== -->
+    <div id="modal-folder-mgr" class="modal-overlay hidden">
+        <div class="modal-card modal-large">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i class="fa-solid fa-folder-tree"></i> Quản Lý Thư Mục & Bài Học Từ Vựng
+                </div>
+                <button type="button" class="btn-modal-close" id="btn-close-folder-mgr" aria-label="Đóng">&times;</button>
+            </div>
+
+            <div class="modal-body folder-mgr-body">
+                <div class="folder-sidebar">
+                    <div class="sidebar-header">
+                        <span>THƯ MỤC CỦA BẠN</span>
+                        <button type="button" id="btn-add-folder" class="btn-icon-add" title="Thêm thư mục mới">
+                            <i class="fa-solid fa-folder-plus"></i> Tạo mới
+                        </button>
+                    </div>
+                    <div id="folder-list-container" class="folder-list"></div>
+                </div>
+
+                <div class="folder-content">
+                    <div class="folder-detail-header">
+                        <div>
+                            <h3 id="current-folder-name">Thư mục bài học</h3>
+                            <p id="current-folder-desc" class="folder-desc-text">Danh sách bài học của bạn</p>
+                        </div>
+                        <div class="folder-detail-actions">
+                            <button type="button" id="btn-edit-folder" class="tool-btn-sm" title="Đổi tên thư mục"><i class="fa-solid fa-pen"></i> Sửa</button>
+                            <button type="button" id="btn-delete-folder" class="tool-btn-sm danger-btn" title="Xóa thư mục này"><i class="fa-solid fa-trash-can"></i> Xóa thư mục</button>
+                            <button type="button" id="btn-add-lesson" class="btn-primary-sm">
+                                <i class="fa-solid fa-plus"></i> Tạo Bài Học Mới
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="lessons-grid" class="lessons-grid"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL: XEM & QUẢN LÝ TỪ VỰNG TRONG BÀI HỌC -->
+    <!-- ========================================== -->
+    <div id="modal-manage-lesson-words" class="modal-overlay hidden">
+        <div class="modal-card modal-xlarge modal-words-manager">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i class="fa-solid fa-list-check"></i> Quản Lý Từ Vựng: <strong id="lesson-words-modal-title" class="accent-title-word">Bài học</strong>
+                    <span id="lesson-words-modal-count" class="modal-count-muted">(0 từ)</span>
+                </div>
+                <div class="modal-header-right">
+                    <button type="button" id="btn-add-word-to-lesson" class="btn-primary-sm">
+                        <i class="fa-solid fa-plus"></i> Thêm từ mới
+                    </button>
+                    <button type="button" class="btn-modal-close" id="btn-close-lesson-words-modal" aria-label="Đóng">&times;</button>
+                </div>
+            </div>
+
+            <div class="modal-body lesson-words-modal-body">
+                <div class="lesson-words-top-bar">
+                    <div class="lesson-words-search-wrap">
+                        <input type="text" id="lesson-words-search-input" class="studio-input" placeholder="Tìm kiếm từ Tiếng Anh hoặc Nghĩa Tiếng Việt trong bài...">
+                    </div>
+                    <div class="lesson-words-count-badge">
+                        Hiển thị: <strong id="lesson-words-filtered-count">0</strong> từ
+                    </div>
+                </div>
+
+                <div id="lesson-word-editor-card" class="lesson-word-editor-card hidden">
+                    <div class="editor-card-header">
+                        <span id="editor-form-title"><i class="fa-solid fa-pen-to-square"></i> Thêm / Chỉnh Sửa Từ Vựng</span>
+                        <button type="button" id="btn-cancel-edit-lesson-word" class="tool-btn-sm">Hủy</button>
+                    </div>
+                    <input type="hidden" id="edit-word-index" value="-1">
+                    <div class="editor-fields-grid">
+                        <div class="editor-field">
+                            <label>TỪ TIẾNG ANH (*)</label>
+                            <input type="text" id="edit-word-input" class="studio-input" placeholder="e.g. abolish">
+                        </div>
+                        <div class="editor-field">
+                            <label>LOẠI TỪ</label>
+                            <input type="text" id="edit-pos-input" class="studio-input" placeholder="e.g. v. / n. / adj.">
+                        </div>
+                        <div class="editor-field">
+                            <label>CẤP ĐỘ</label>
+                            <select id="edit-level-input" class="studio-input">
+                                <option value="B1">B1</option>
+                                <option value="B2" selected>B2</option>
+                                <option value="C1">C1</option>
+                                <option value="C2">C2</option>
+                                <option value="A1">A1</option>
+                                <option value="A2">A2</option>
+                            </select>
+                        </div>
+                        <div class="editor-field editor-field-wide">
+                            <label>NGHĨA TIẾNG VIỆT (*)</label>
+                            <input type="text" id="edit-meaning-input" class="studio-input" placeholder="e.g. bãi bỏ, hủy bỏ">
+                        </div>
+                    </div>
+                    <div class="editor-card-actions">
+                        <button type="button" id="btn-save-lesson-word" class="btn-primary-sm">
+                            <i class="fa-solid fa-floppy-disk"></i> Lưu từ vựng
+                        </button>
+                    </div>
+                </div>
+
+                <div class="lesson-words-table-wrapper">
+                    <table class="preview-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 52px; text-align: center;">STT</th>
+                                <th style="width: 190px;">Từ Tiếng Anh</th>
+                                <th style="width: 95px;">Loại từ</th>
+                                <th style="width: 80px; text-align: center;">Cấp độ</th>
+                                <th>Nghĩa Tiếng Việt</th>
+                                <th style="width: 120px; text-align: center;">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lesson-words-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="modal-footer modal-footer-between">
+                <button type="button" id="btn-open-import-from-words-modal" class="tool-btn-sm">
+                    <i class="fa-solid fa-file-import"></i> Nạp thêm từ file / text
+                </button>
+                <button type="button" id="btn-close-lesson-words-modal-footer" class="tool-btn-sm">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 2: THÊM TỪ VỰNG & NẠP FILE -->
+    <!-- ========================================== -->
+    <div id="modal-import-vocab" class="modal-overlay hidden">
+        <div class="modal-card modal-xlarge">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i class="fa-solid fa-file-circle-plus"></i> Thêm Từ Vựng / Nạp File Bài Học
+                </div>
+                <button type="button" class="btn-modal-close" id="btn-close-import-vocab" aria-label="Đóng">&times;</button>
+            </div>
+
+            <div class="modal-body import-vocab-body">
+                <div class="target-lesson-card">
+                    <label for="import-target-lesson-select"><i class="fa-solid fa-layer-group"></i> Chọn bài học để lưu từ vào:</label>
+                    <select id="import-target-lesson-select" class="quiz-select"></select>
+                </div>
+
+                <div class="import-tabs">
+                    <button type="button" class="import-tab active" data-tab="direct">
+                        <i class="fa-solid fa-keyboard"></i> Dán Văn Bản / Nhập Trực Tiếp
+                    </button>
+                    <button type="button" class="import-tab" data-tab="word">
+                        <i class="fa-solid fa-file-word"></i> File Word (.docx)
+                    </button>
+                    <button type="button" class="import-tab" data-tab="image">
+                        <i class="fa-solid fa-file-image"></i> File Ảnh / OCR (.png, .jpg)
+                    </button>
+                </div>
+
+                <div id="import-tab-direct" class="tab-content active">
+                    <div class="import-sub-grid">
+                        <div class="single-word-form">
+                            <h4><i class="fa-solid fa-plus"></i> Nhập 1 từ mới</h4>
+                            <div class="form-group">
+                                <label>Từ Tiếng Anh (*)</label>
+                                <input type="text" id="inp-word" placeholder="Ví dụ: serendipity">
+                            </div>
+                            <div class="form-row-2">
+                                <div class="form-group">
+                                    <label>Loại từ</label>
+                                    <input type="text" id="inp-pos" placeholder="n., v., adj...">
+                                </div>
+                                <div class="form-group">
+                                    <label>Cấp độ</label>
+                                    <select id="inp-level">
+                                        <option value="B1">B1</option>
+                                        <option value="B2" selected>B2</option>
+                                        <option value="C1">C1</option>
+                                        <option value="C2">C2</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Nghĩa Tiếng Việt (*)</label>
+                                <input type="text" id="inp-meaning" placeholder="Ví dụ: sự tình cờ may mắn">
+                            </div>
+                            <div class="form-group">
+                                <label>Ví dụ minh họa (tùy chọn)</label>
+                                <input type="text" id="inp-example" placeholder="Ví dụ: Finding this book was pure serendipity.">
+                            </div>
+                            <button type="button" id="btn-add-single-word" class="btn-primary-sm">
+                                <i class="fa-solid fa-check"></i> Thêm vào danh sách xem trước
+                            </button>
+                        </div>
+
+                        <div class="bulk-paste-area">
+                            <h4><i class="fa-solid fa-paste"></i> Dán danh sách từ hàng loạt</h4>
+                            <p class="help-text">Mỗi dòng 1 từ. Hỗ trợ: <code>Từ - Nghĩa</code>, <code>Từ : Nghĩa</code> hoặc <code>Từ (n.) - Nghĩa</code></p>
+                            <textarea id="bulk-text-input" rows="8" placeholder="Ví dụ:
+resilient - adj. - kiên cường
+empathy : n. : sự đồng cảm
+meticulous - tỉ mỉ, cẩn thận"></textarea>
+                            <button type="button" id="btn-parse-bulk-text" class="btn-secondary-sm">
+                                <i class="fa-solid fa-bolt"></i> Trích xuất từ đoạn văn bản
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="import-tab-word" class="tab-content hidden">
+                    <div class="dropzone" id="dropzone-word">
+                        <i class="fa-solid fa-file-word drop-icon"></i>
+                        <p>Kéo và thả file Word (.docx, .doc), TXT hoặc JSON vào đây hoặc bấm để chọn file</p>
+                        <input type="file" id="input-file-word" accept=".docx,.doc,.txt,.json,.js,.csv,.tsv" class="hidden">
+                        <button type="button" class="btn-secondary-sm" id="btn-select-word-file">
+                            <i class="fa-solid fa-folder-open"></i> Chọn File Word / Tài Liệu
+                        </button>
+                    </div>
+                </div>
+
+                <div id="import-tab-image" class="tab-content hidden">
+                    <div class="dropzone" id="dropzone-image">
+                        <i class="fa-solid fa-file-image drop-icon"></i>
+                        <p>Kéo và thả file Ảnh từ vựng (.jpg, .png, .webp) để trích xuất chữ OCR</p>
+                        <input type="file" id="input-file-image" accept="image/*" class="hidden">
+                        <button type="button" class="btn-secondary-sm" id="btn-select-image-file">
+                            <i class="fa-solid fa-camera"></i> Chọn File Ảnh
+                        </button>
+                    </div>
+                    <div id="ocr-status" class="ocr-status hidden">
+                        <i class="fa-solid fa-spinner fa-spin"></i> <span id="ocr-msg">Đang quét chữ từ ảnh...</span>
+                    </div>
+                </div>
+
+                <div class="import-preview-section">
+                    <div class="preview-header">
+                        <h4><i class="fa-solid fa-list-check"></i> Danh sách từ vựng chuẩn bị nạp (<span id="preview-count">0</span> từ)</h4>
+                        <button type="button" id="btn-clear-preview" class="tool-btn-sm danger-btn"><i class="fa-solid fa-eraser"></i> Xóa bảng</button>
+                    </div>
+                    <div class="preview-table-wrapper">
+                        <table class="preview-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 44px;">STT</th>
+                                    <th>Từ Tiếng Anh</th>
+                                    <th>Loại từ</th>
+                                    <th>Cấp độ</th>
+                                    <th>Nghĩa Tiếng Việt</th>
+                                    <th style="width: 60px;">Xóa</th>
+                                </tr>
+                            </thead>
+                            <tbody id="preview-table-body">
+                                <tr>
+                                    <td colspan="6" class="preview-empty-cell">
+                                        Chưa có từ nào. Nhập trực tiếp hoặc tải file Word / Ảnh để trích xuất từ vựng.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="tool-btn" id="btn-cancel-import">Hủy bỏ</button>
+                <button type="button" id="btn-save-imported-words" class="btn-primary" disabled>
+                    <i class="fa-solid fa-floppy-disk"></i> Lưu Tất Cả Vào Bài Học
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 4: THỐNG KÊ CẤP ĐỘ TỪ VỰNG -->
+    <!-- ========================================== -->
+    <div id="modal-vocab-stats" class="modal-overlay hidden">
+        <div class="modal-card modal-md">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i class="fa-solid fa-chart-column"></i> Biểu Đồ Thống Kê Từ Vựng
+                </div>
+                <button type="button" class="btn-modal-close" id="btn-close-vocab-stats-modal" aria-label="Đóng">&times;</button>
+            </div>
+
+            <div class="modal-body stats-modal-body">
+                <div class="stats-summary-box">
+                    <div class="stats-summary-title" id="stats-dataset-title">Bài học đang chọn</div>
+                    <div class="stats-summary-total">Tổng số từ vựng: <strong id="stats-total-words-count" class="stats-total-num">0</strong> từ</div>
+                </div>
+
+                <div class="stats-chart-wrapper">
+                    <div id="stats-bar-chart-box" class="stats-bar-chart-box"></div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" id="btn-close-vocab-stats-footer" class="tool-btn">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 3: GHI CHÚ TỪ VỰNG -->
+    <!-- ========================================== -->
+    <div id="modal-word-note" class="modal-overlay hidden">
+        <div class="modal-card modal-md">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i class="fa-solid fa-note-sticky"></i> Ghi Chú: <strong id="note-modal-word-title" class="accent-title-word">word</strong>
+                </div>
+                <button type="button" class="btn-modal-close" id="btn-close-note-modal" aria-label="Đóng">&times;</button>
+            </div>
+
+            <div class="modal-body note-modal-body">
+                <p class="note-modal-hint">
+                    Ghi lại mẹo ghi nhớ, ngữ cảnh sử dụng hoặc câu ví dụ của riêng bạn cho từ vựng này:
+                </p>
+                <textarea id="note-text-input" class="studio-textarea" rows="5" placeholder="Ví dụ: Từ này thường đi với giới từ 'on'. Mẹo nhớ: serendipity = sự may mắn tình cờ..."></textarea>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" id="btn-clear-note" class="tool-btn danger-btn"><i class="fa-solid fa-trash-can"></i> Xóa ghi chú</button>
+                <button type="button" id="btn-save-note" class="btn-primary-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu ghi chú</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Star Color Picker Popover -->
+    <div id="star-color-popover" class="star-color-popover hidden" role="menu" aria-label="Phân loại mức độ ghi nhớ">
+        <div class="star-popover-header">
+            <span id="star-popover-word">Phân loại từ</span>
+        </div>
+        <div class="star-popover-options">
+            <button type="button" class="star-popover-opt opt-none" data-star="none">
+                <span class="star-opt-icon"><i class="fa-regular fa-star"></i></span>
+                <span class="star-opt-info">
+                    <strong>Đã nhớ</strong>
+                    <small>Không màu</small>
+                </span>
+                <i class="fa-solid fa-check star-opt-check"></i>
+            </button>
+            <button type="button" class="star-popover-opt opt-green" data-star="green">
+                <span class="star-opt-icon"><i class="fa-solid fa-star"></i></span>
+                <span class="star-opt-info">
+                    <strong>Hơi khó nhớ</strong>
+                    <small>Sao xanh lá</small>
+                </span>
+                <i class="fa-solid fa-check star-opt-check"></i>
+            </button>
+            <button type="button" class="star-popover-opt opt-yellow" data-star="yellow">
+                <span class="star-opt-icon"><i class="fa-solid fa-star"></i></span>
+                <span class="star-opt-info">
+                    <strong>Nửa nhớ nửa quên</strong>
+                    <small>Sao xanh dương</small>
+                </span>
+                <i class="fa-solid fa-check star-opt-check"></i>
+            </button>
+            <button type="button" class="star-popover-opt opt-red" data-star="red">
+                <span class="star-opt-icon"><i class="fa-solid fa-star"></i></span>
+                <span class="star-opt-info">
+                    <strong>Rất khó nhớ</strong>
+                    <small>Sao đỏ</small>
+                </span>
+                <i class="fa-solid fa-check star-opt-check"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 5: TÀI KHOẢN, SAO LƯU & ĐỔI MẬT KHẨU -->
+    <!-- ========================================== -->
+    <div id="modal-account" class="modal-overlay hidden">
+        <div class="modal-card account-modal-card">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i class="fa-solid fa-user-shield"></i> Tài Khoản &amp; Sao Lưu Dữ Liệu
+                </div>
+                <button type="button" class="btn-modal-close" id="btn-close-account-modal" aria-label="Đóng">&times;</button>
+            </div>
+
+            <div class="modal-body account-modal-body">
+                <div class="account-profile-banner">
+                    <div id="account-modal-avatar" class="account-modal-avatar">TV</div>
+                    <div class="account-profile-info">
+                        <h3 id="account-modal-name">Tuyết Vân</h3>
+                        <p id="account-modal-handle">@tuyetvan</p>
+                        <div class="account-profile-badges">
+                            <span id="account-storage-badge" class="account-pill"><i class="fa-solid fa-database"></i> Local Multi-User</span>
+                            <span id="account-stats-badge" class="account-pill">0 từ • 0 sao</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Backup & Restore Section -->
+                <div class="account-section-box">
+                    <div class="account-section-title">
+                        <i class="fa-solid fa-cloud-arrow-down"></i> Sao lưu &amp; Khôi phục (1 file JSON)
+                    </div>
+                    <p class="account-section-desc">
+                        Tải 1 bản dự phòng toàn bộ Thư mục, Từ vựng, Đánh dấu sao và Ghi chú của tài khoản này về máy, hoặc khôi phục từ file đã lưu.
+                    </p>
+                    <div class="account-backup-actions">
+                        <button type="button" id="btn-account-export-backup" class="empty-btn-primary">
+                            <i class="fa-solid fa-download"></i> Tải bản sao lưu (.json)
+                        </button>
+                        <button type="button" id="btn-account-import-backup" class="empty-btn-secondary">
+                            <i class="fa-solid fa-upload"></i> Khôi phục từ file
+                        </button>
+                        <input type="file" id="input-account-import-backup" accept=".json" class="hidden">
+                    </div>
+                </div>
+
+                <!-- Change Password Section -->
+                <form id="change-password-form" class="account-section-box">
+                    <div class="account-section-title">
+                        <i class="fa-solid fa-key"></i> Đổi mật khẩu tài khoản
+                    </div>
+                    <div class="account-pw-grid">
+                        <input type="password" id="pw-current" class="account-input" placeholder="Mật khẩu hiện tại" autocomplete="current-password" required>
+                        <input type="password" id="pw-new" class="account-input" placeholder="Mật khẩu mới (tối thiểu 6 ký tự)" autocomplete="new-password" required minlength="6">
+                        <input type="password" id="pw-confirm" class="account-input" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password" required minlength="6">
+                    </div>
+                    <div id="account-pw-msg" class="account-pw-msg hidden"></div>
+                    <button type="submit" id="btn-submit-change-pw" class="empty-btn-secondary account-pw-btn">
+                        <i class="fa-solid fa-check"></i> Cập nhật mật khẩu
+                    </button>
+                </form>
+            </div>
+
+            <div class="modal-footer account-modal-footer">
+                <button type="button" id="btn-modal-logout" class="tool-btn danger-btn">
+                    <i class="fa-solid fa-right-from-bracket"></i> Đăng xuất
+                </button>
+                <button type="button" id="btn-close-account-footer" class="btn-primary-sm">
+                    Đóng
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="toast hidden">
+        <i class="fa-solid fa-circle-check"></i> <span id="toast-msg">Đã sao chép vào bộ nhớ tạm!</span>
+    </div>
+
+    <!-- Frontend Scripts: Multi-User API Client -> App Controller -->
+    <script src="js/api.js?v=5.0"></script>
+    <script src="js/app.js?v=5.3"></script>
+</body>
+</html>
