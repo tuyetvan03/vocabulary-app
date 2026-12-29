@@ -750,43 +750,6 @@ body:not(.light-mode) .study-today-val {
     color: var(--text-muted);
 }
 
-.mini-sparkline {
-    display: inline-flex;
-    align-items: flex-end;
-    gap: 3px;
-    height: 30px;
-    padding: 4px 7px;
-    border-radius: 9px;
-    background: var(--bg-well);
-    border: 1px solid var(--border-subtle);
-    cursor: pointer;
-    transition: border-color 0.15s ease;
-}
-
-.mini-sparkline:hover {
-    border-color: var(--primary);
-}
-
-.spark-bar {
-    width: 6px;
-    min-height: 3px;
-    border-radius: 3px 3px 1px 1px;
-    background: rgba(15, 118, 110, 0.45);
-}
-
-.spark-bar.is-today {
-    background: var(--primary);
-}
-
-body:not(.light-mode) .spark-bar.is-today {
-    background: var(--primary-soft);
-}
-
-.spark-bar.is-zero {
-    background: var(--border-strong);
-    opacity: 0.45;
-}
-
 /* Vocab & Star Cells */
 .vocab-metric-cell {
     display: flex;

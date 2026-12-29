@@ -408,7 +408,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (usersCountNote) {
             usersCountNote.textContent = q
                 ? `Hiển thị ${filtered.length} / ${allUsersCache.length} tài khoản khớp "${q}"`
-                : `Tổng cộng ${allUsersCache.length} tài khoản · Nhấp vào biểu đồ nhỏ ở từng dòng để lọc biểu đồ 7 ngày phía trên`;
+                : `Tổng cộng ${allUsersCache.length} tài khoản đã đăng ký trên hệ thống`;
         }
 
         if (usersTbody) {
@@ -450,7 +450,6 @@ document.addEventListener('DOMContentLoaded', () => {
                                         </span>
                                         <span class="study-7d-sub">7 ngày: <strong>${formatDurationShort(act.total_7d_seconds || 0)}</strong></span>
                                     </div>
-                                    ${buildMiniSparklineHtml(u)}
                                 </div>
                             </td>
                             <td>
@@ -517,7 +516,6 @@ document.addEventListener('DOMContentLoaded', () => {
                                         <div class="admin-user-handle">@${escapeHtml(u.username)} · ${escapeHtml(presence.label)}</div>
                                     </div>
                                 </div>
-                                ${buildMiniSparklineHtml(u)}
                             </div>
                             <div class="admin-mobile-metrics">
                                 <div class="admin-mobile-metric">
