@@ -4,14 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0f766e">
-    <title>VocabFlow Admin — Quản Trị Tài Khoản Người Dùng</title>
+    <title>VocabFlow Admin — Quản Trị &amp; Thống Kê Học Tập</title>
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="css/styles.css?v=5.9">
-    <link rel="stylesheet" href="css/admin.css?v=1.0">
+    <link rel="stylesheet" href="css/admin.css?v=2.0">
 </head>
 <body class="light-mode admin-body">
     <!-- ================================================
@@ -24,7 +24,7 @@
 
         <div class="auth-card admin-gate-card">
             <div class="auth-brand">
-                <div class="brand-icon auth-brand-icon admin-shield-icon"><i class="fa-solid fa-shield-halved"></i></div>
+                <div class="admin-brand-badge"><i class="fa-solid fa-shield-halved"></i></div>
                 <div class="auth-brand-text">
                     <h1>VocabFlow <span class="brand-cefr-pill">ADMIN</span></h1>
                     <p>Khu vực quản trị dành riêng cho tài khoản chủ hệ thống</p>
@@ -67,27 +67,27 @@
     </section>
 
     <!-- ================================================
-         ADMIN DASHBOARD (VISIBLE ONLY TO tuyetvan)
+         ADMIN STUDIO DASHBOARD (VISIBLE ONLY TO tuyetvan)
          ================================================ -->
     <div id="admin-app" class="admin-app hidden">
         <header class="admin-topbar">
             <div class="admin-topbar-inner">
                 <div class="admin-brand-row">
-                    <div class="brand-icon admin-top-icon"><i class="fa-solid fa-shield-halved"></i></div>
+                    <div class="admin-brand-badge"><i class="fa-solid fa-shield-halved"></i></div>
                     <div>
-                        <h1>VocabFlow <span class="brand-cefr-pill">ADMIN</span></h1>
-                        <p id="admin-subtitle">Theo dõi tài khoản &amp; thống kê học tập</p>
+                        <h1>VocabFlow <span class="admin-badge-pill">ADMIN</span></h1>
+                        <p id="admin-subtitle">Trung tâm theo dõi tài khoản &amp; thời gian học tập</p>
                     </div>
                 </div>
 
                 <div class="admin-top-actions">
-                    <span id="admin-storage-pill" class="account-pill">
-                        <i class="fa-solid fa-database"></i> Đang tải...
+                    <span id="admin-storage-pill" class="admin-live-pill">
+                        <span class="status-dot"></span> Đang tải...
                     </span>
                     <a href="/" class="tool-btn admin-link-btn">
                         <i class="fa-solid fa-book-open"></i> <span>Trang học</span>
                     </a>
-                    <button type="button" id="btn-admin-refresh" class="tool-btn" title="Tải lại dữ liệu">
+                    <button type="button" id="btn-admin-refresh" class="tool-btn" title="Làm mới dữ liệu">
                         <i class="fa-solid fa-rotate"></i> <span>Làm mới</span>
                     </button>
                     <button type="button" id="btn-admin-theme" class="theme-toggle-btn" title="Đổi Sáng / Tối">
@@ -101,39 +101,83 @@
         </header>
 
         <main class="admin-main">
-            <!-- 4 KPI Overview Cards -->
-            <section class="admin-kpi-grid" aria-label="Thống kê tổng quan">
-                <div class="admin-kpi-card">
-                    <div class="kpi-icon tone-teal"><i class="fa-solid fa-users"></i></div>
-                    <div class="kpi-body">
-                        <span class="kpi-label">Tổng tài khoản</span>
-                        <strong id="kpi-users" class="kpi-value">0</strong>
+            <!-- HERO ANALYTICS ROW: 7-Day Interactive Study Chart + 2x2 Bento KPIs -->
+            <section class="admin-hero-grid" aria-label="Biểu đồ và thống kê tổng quan">
+                <!-- Left Main: 7-Day Usage Chart -->
+                <article class="admin-chart-card">
+                    <div class="chart-card-head">
+                        <div>
+                            <div class="chart-eyebrow"><i class="fa-solid fa-chart-column"></i> THỜI GIAN DÙNG WEB MỖI NGÀY</div>
+                            <h2 id="chart-active-title">Tổng toàn hệ thống — 7 ngày gần nhất</h2>
+                        </div>
+                        <div id="chart-user-pills" class="chart-user-pills" role="tablist" aria-label="Chọn tài khoản xem biểu đồ"></div>
                     </div>
-                </div>
-                <div class="admin-kpi-card">
-                    <div class="kpi-icon tone-blue"><i class="fa-solid fa-book"></i></div>
-                    <div class="kpi-body">
-                        <span class="kpi-label">Tổng từ vựng</span>
-                        <strong id="kpi-words" class="kpi-value">0</strong>
+
+                    <div class="chart-summary-strip">
+                        <div class="chart-stat-chip is-highlight">
+                            <span class="chart-stat-label">Hôm nay</span>
+                            <strong id="chart-stat-today" class="chart-stat-val">0p</strong>
+                        </div>
+                        <div class="chart-stat-chip">
+                            <span class="chart-stat-label">Tổng 7 ngày</span>
+                            <strong id="chart-stat-total" class="chart-stat-val">0p</strong>
+                        </div>
+                        <div class="chart-stat-chip">
+                            <span class="chart-stat-label">TB / ngày</span>
+                            <strong id="chart-stat-avg" class="chart-stat-val">0p</strong>
+                        </div>
+                        <div class="chart-stat-chip">
+                            <span class="chart-stat-label">Cao nhất</span>
+                            <strong id="chart-stat-peak" class="chart-stat-val">0p</strong>
+                        </div>
                     </div>
-                </div>
-                <div class="admin-kpi-card">
-                    <div class="kpi-icon tone-amber"><i class="fa-solid fa-star"></i></div>
-                    <div class="kpi-body">
-                        <span class="kpi-label">Tổng từ gắn sao</span>
-                        <strong id="kpi-bookmarks" class="kpi-value">0</strong>
+
+                    <div id="chart-7d-stage" class="chart-7d-stage">
+                        <!-- Rendered dynamically by admin.js -->
                     </div>
-                </div>
-                <div class="admin-kpi-card">
-                    <div class="kpi-icon tone-purple"><i class="fa-solid fa-folder-tree"></i></div>
-                    <div class="kpi-body">
-                        <span class="kpi-label">Thư mục · Bài học · Ghi chú</span>
-                        <strong id="kpi-structure" class="kpi-value">0 · 0 · 0</strong>
+                </article>
+
+                <!-- Right Rail: 2x2 Bento KPI Grid -->
+                <div class="admin-bento-grid">
+                    <div class="bento-kpi-card">
+                        <div class="bento-kpi-top">
+                            <span class="bento-label">Tổng tài khoản</span>
+                            <span class="bento-icon tone-teal"><i class="fa-solid fa-users"></i></span>
+                        </div>
+                        <strong id="kpi-users" class="bento-value">0</strong>
+                        <span id="kpi-users-sub" class="bento-sub">0 hoạt động hôm nay</span>
+                    </div>
+
+                    <div class="bento-kpi-card">
+                        <div class="bento-kpi-top">
+                            <span class="bento-label">Thời gian hôm nay</span>
+                            <span class="bento-icon tone-orange"><i class="fa-solid fa-clock"></i></span>
+                        </div>
+                        <strong id="kpi-time-today" class="bento-value">0p</strong>
+                        <span id="kpi-time-7d" class="bento-sub">7 ngày: 0p</span>
+                    </div>
+
+                    <div class="bento-kpi-card">
+                        <div class="bento-kpi-top">
+                            <span class="bento-label">Tổng từ vựng</span>
+                            <span class="bento-icon tone-blue"><i class="fa-solid fa-book"></i></span>
+                        </div>
+                        <strong id="kpi-words" class="bento-value">0</strong>
+                        <span id="kpi-structure-sub" class="bento-sub">0 thư mục · 0 bài · 0 ghi chú</span>
+                    </div>
+
+                    <div class="bento-kpi-card">
+                        <div class="bento-kpi-top">
+                            <span class="bento-label">Từ đang gắn sao</span>
+                            <span class="bento-icon tone-amber"><i class="fa-solid fa-star"></i></span>
+                        </div>
+                        <strong id="kpi-bookmarks" class="bento-value">0</strong>
+                        <div class="bento-star-bar" id="kpi-star-bar" title="Tỷ lệ Sao đỏ / Xanh dương / Xanh lá"></div>
                     </div>
                 </div>
             </section>
 
-            <!-- User Management Panel -->
+            <!-- USER ROSTER PANEL -->
             <section class="admin-panel">
                 <div class="admin-panel-header">
                     <div>
@@ -151,16 +195,14 @@
                     </div>
                 </div>
 
-                <!-- Desktop Table + Mobile Card List -->
                 <div class="admin-table-wrap">
                     <table class="vocab-table admin-users-table">
                         <thead>
                             <tr>
                                 <th>Tài khoản</th>
-                                <th>Thư mục / Bài học</th>
-                                <th>Từ vựng</th>
+                                <th>Thời gian học (7 ngày)</th>
+                                <th>Kho từ vựng</th>
                                 <th>Phân loại sao</th>
-                                <th>Ghi chú</th>
                                 <th>Hoạt động</th>
                                 <th style="text-align: right;">Thao tác</th>
                             </tr>
@@ -254,7 +296,7 @@
         <i class="fa-solid fa-circle-check"></i> <span id="toast-msg">Thành công!</span>
     </div>
 
-    <script src="js/api.js?v=5.1"></script>
-    <script src="js/admin.js?v=1.0"></script>
+    <script src="js/api.js?v=5.2"></script>
+    <script src="js/admin.js?v=2.0"></script>
 </body>
 </html>

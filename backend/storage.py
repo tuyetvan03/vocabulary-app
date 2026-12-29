@@ -5,7 +5,7 @@ import re
 import shutil
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
@@ -24,8 +24,24 @@ _LOCK = threading.RLock()
 _SAFE_UID_RE = re.compile(r"[^a-zA-Z0-9_-]")
 
 
+_VN_TZ = timezone(timedelta(hours=7))
+
+
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def get_vn_today_key() -> str:
+    return datetime.now(_VN_TZ).strftime("%Y-%m-%d")
+
+
+def get_last_n_vn_date_keys(days: int = 7) -> List[str]:
+    today = datetime.now(_VN_TZ).date()
+    return [(today - timedelta(days=days - 1 - i)).strftime("%Y-%m-%d") for i in range(days)]
+
+
+def _is_valid_date_key(val: str) -> bool:
+    return bool(re.match(r"^\d{4}-\d{2}-\d{2}$", str(val or "").strip()))
 
 
 def _read_json(path: Path, default: Any) -> Any:
@@ -162,13 +178,41 @@ class LocalFileStore:
         with _LOCK:
             users = self._load_users_list()
             changed = False
+            now = _utc_now_iso()
             for u in users:
                 if str(u.get("id", "")) == str(user_id):
-                    u["last_login_at"] = _utc_now_iso()
+                    u["last_login_at"] = now
+                    u["last_active_at"] = now
                     changed = True
                     break
             if changed:
                 self._save_users_list(users)
+
+    def record_user_activity(self, user_id: str, date_key: str, add_seconds: int) -> int:
+        with _LOCK:
+            act_path = self._user_dir(user_id) / "activity.json"
+            raw = _read_json(act_path, {})
+            act_map = raw if isinstance(raw, dict) else {}
+            prev = int(act_map.get(date_key, 0) or 0)
+            updated = max(0, prev + add_seconds)
+            act_map[date_key] = updated
+            _write_json_atomic(act_path, act_map)
+
+            users = self._load_users_list()
+            now = _utc_now_iso()
+            for u in users:
+                if str(u.get("id", "")) == str(user_id):
+                    u["last_active_at"] = now
+                    break
+            self._save_users_list(users)
+            return updated
+
+    def get_user_activity_range(self, user_id: str, date_keys: List[str]) -> Dict[str, int]:
+        with _LOCK:
+            act_path = self._user_dir(user_id) / "activity.json"
+            raw = _read_json(act_path, {})
+            act_map = raw if isinstance(raw, dict) else {}
+            return {dk: int(act_map.get(dk, 0) or 0) for dk in date_keys}
 
     def delete_user_and_data(self, user_id: str) -> bool:
         target = str(user_id or "").strip()
@@ -308,9 +352,11 @@ class MongoStore:
         self._folders = self._db["user_folders"]
         self._bookmarks = self._db["user_bookmarks"]
         self._notes = self._db["user_notes"]
+        self._activity = self._db["user_activity"]
 
         self._users.create_index([("username_lower", ASCENDING)], unique=True)
         self._folders.create_index([("user_id", ASCENDING), ("order", ASCENDING)])
+        self._activity.create_index([("user_id", ASCENDING), ("date", ASCENDING)])
 
     @staticmethod
     def _doc_to_user(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -325,6 +371,7 @@ class MongoStore:
             "role": str(doc.get("role", "user")),
             "created_at": str(doc.get("created_at", "")),
             "last_login_at": str(doc.get("last_login_at", "")),
+            "last_active_at": str(doc.get("last_active_at", "")),
         }
 
     def get_user_by_username(self, username: str) -> Optional[Dict[str, Any]]:
@@ -347,10 +394,37 @@ class MongoStore:
         return [self._doc_to_user(d) for d in docs if d]  # type: ignore
 
     def touch_user_login(self, user_id: str) -> None:
+        now = _utc_now_iso()
         self._users.update_one(
             {"_id": str(user_id)},
-            {"$set": {"last_login_at": _utc_now_iso()}},
+            {"$set": {"last_login_at": now, "last_active_at": now}},
         )
+
+    def record_user_activity(self, user_id: str, date_key: str, add_seconds: int) -> int:
+        uid = str(user_id)
+        doc_id = f"{uid}::{date_key}"
+        now = _utc_now_iso()
+        self._activity.update_one(
+            {"_id": doc_id},
+            {
+                "$setOnInsert": {"user_id": uid, "date": date_key},
+                "$inc": {"seconds": int(add_seconds)},
+                "$set": {"updated_at": now},
+            },
+            upsert=True,
+        )
+        self._users.update_one(
+            {"_id": uid},
+            {"$set": {"last_active_at": now}},
+        )
+        doc = self._activity.find_one({"_id": doc_id}, {"seconds": 1})
+        return int(doc.get("seconds", 0)) if doc else int(add_seconds)
+
+    def get_user_activity_range(self, user_id: str, date_keys: List[str]) -> Dict[str, int]:
+        uid = str(user_id)
+        docs = self._activity.find({"user_id": uid, "date": {"$in": date_keys}}, {"date": 1, "seconds": 1})
+        found = {str(d.get("date", "")): int(d.get("seconds", 0) or 0) for d in docs}
+        return {dk: found.get(dk, 0) for dk in date_keys}
 
     def delete_user_and_data(self, user_id: str) -> bool:
         uid = str(user_id or "").strip()
@@ -362,6 +436,7 @@ class MongoStore:
         self._folders.delete_many({"user_id": uid})
         self._bookmarks.delete_one({"_id": uid})
         self._notes.delete_one({"_id": uid})
+        self._activity.delete_many({"user_id": uid})
         return True
 
     def create_user(
@@ -533,6 +608,28 @@ def touch_user_login(user_id: str) -> None:
 
 def delete_user_and_data(user_id: str) -> bool:
     return get_store().delete_user_and_data(user_id)
+
+
+def record_user_activity(user_id: str, add_seconds: int, date_key: Optional[str] = None) -> Dict[str, Any]:
+    clamped = max(1, min(int(add_seconds), 120))
+    dk = str(date_key or "").strip()
+    if not _is_valid_date_key(dk):
+        dk = get_vn_today_key()
+    total_today = get_store().record_user_activity(user_id, dk, clamped)
+    return {"date": dk, "today_seconds": total_today}
+
+
+def get_user_activity_last_7_days(user_id: str, date_keys: Optional[List[str]] = None) -> Dict[str, Any]:
+    keys = date_keys or get_last_n_vn_date_keys(7)
+    daily_map = get_store().get_user_activity_range(user_id, keys)
+    series = [{"date": dk, "seconds": int(daily_map.get(dk, 0))} for dk in keys]
+    total_7d = sum(item["seconds"] for item in series)
+    today_sec = series[-1]["seconds"] if series else 0
+    return {
+        "days": series,
+        "today_seconds": today_sec,
+        "total_7d_seconds": total_7d,
+    }
 
 
 def _count_star_breakdown(bookmarks: Dict[str, Any]) -> Dict[str, int]:

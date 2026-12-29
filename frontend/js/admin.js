@@ -1,5 +1,7 @@
 /**
- * VocabFlow Admin Dashboard Controller (Strictly Owner tuyetvan Only)
+ * VocabFlow Admin Studio v2 Controller — Owner-Only (tuyetvan)
+ * Features: 7-day daily usage bar chart (system-wide + per-user), inline sparklines,
+ * live presence indicators, user details, password reset, account creation & deletion.
  */
 document.addEventListener('DOMContentLoaded', () => {
     const adminGate = document.getElementById('admin-gate');
@@ -11,11 +13,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnTogglePw = document.getElementById('btn-toggle-admin-pw');
 
     const kpiUsers = document.getElementById('kpi-users');
+    const kpiUsersSub = document.getElementById('kpi-users-sub');
+    const kpiTimeToday = document.getElementById('kpi-time-today');
+    const kpiTime7d = document.getElementById('kpi-time-7d');
     const kpiWords = document.getElementById('kpi-words');
+    const kpiStructureSub = document.getElementById('kpi-structure-sub');
     const kpiBookmarks = document.getElementById('kpi-bookmarks');
-    const kpiStructure = document.getElementById('kpi-structure');
+    const kpiStarBar = document.getElementById('kpi-star-bar');
     const storagePill = document.getElementById('admin-storage-pill');
     const usersCountNote = document.getElementById('admin-users-count-note');
+
+    const chartTitle = document.getElementById('chart-active-title');
+    const chartUserPills = document.getElementById('chart-user-pills');
+    const chartStatToday = document.getElementById('chart-stat-today');
+    const chartStatTotal = document.getElementById('chart-stat-total');
+    const chartStatAvg = document.getElementById('chart-stat-avg');
+    const chartStatPeak = document.getElementById('chart-stat-peak');
+    const chartStage = document.getElementById('chart-7d-stage');
+
     const searchInput = document.getElementById('admin-user-search');
     const usersTbody = document.getElementById('admin-users-tbody');
     const usersCards = document.getElementById('admin-users-cards');
@@ -38,6 +53,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const toastMsg = document.getElementById('toast-msg');
 
     let allUsersCache = [];
+    let systemActivity7d = [];
+    let selectedChartTarget = 'ALL'; // 'ALL' or user.id
     let resetTargetUser = null;
 
     function escapeHtml(str) {
@@ -72,8 +89,29 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function formatDurationShort(totalSeconds) {
+        const sec = Math.max(0, Math.round(Number(totalSeconds) || 0));
+        if (sec === 0) return '0p';
+        if (sec < 60) return `${sec}s`;
+        const mins = Math.round(sec / 60);
+        if (mins < 60) return `${mins}p`;
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return m > 0 ? `${h}g ${m}p` : `${h}g`;
+    }
+
+    function formatDurationDetailed(totalSeconds) {
+        const sec = Math.max(0, Math.round(Number(totalSeconds) || 0));
+        if (sec === 0) return '0 phút';
+        if (sec < 60) return `${sec} giây`;
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        if (h > 0) return m > 0 ? `${h} giờ ${m} phút` : `${h} giờ`;
+        return `${m} phút`;
+    }
+
     function formatTime(isoStr) {
-        if (!isoStr) return 'Chưa đăng nhập';
+        if (!isoStr) return 'Chưa có';
         try {
             const d = new Date(isoStr);
             if (isNaN(d.getTime())) return isoStr;
@@ -87,6 +125,29 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (e) {
             return isoStr;
         }
+    }
+
+    function formatRelativeActive(user) {
+        const iso = user.last_active_at || user.last_login_at;
+        if (!iso) return { label: 'Chưa hoạt động', online: false };
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return { label: 'Chưa hoạt động', online: false };
+        const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+        if (diffSec < 300) return { label: 'Đang hoạt động', online: true };
+        if (diffSec < 3600) return { label: `${Math.floor(diffSec / 60)} phút trước`, online: false };
+        if (diffSec < 86400) return { label: `${Math.floor(diffSec / 3600)} giờ trước`, online: false };
+        return { label: formatTime(iso), online: false };
+    }
+
+    function parseVnDateMeta(dateKey, isLast) {
+        // dateKey = "YYYY-MM-DD"
+        const parts = String(dateKey || '').split('-');
+        if (parts.length !== 3) return { dayLabel: dateKey, shortDate: '' };
+        const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        const weekdays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+        const dayLabel = isLast ? 'Hôm nay' : weekdays[dt.getDay()];
+        const shortDate = `${parts[2]}/${parts[1]}`;
+        return { dayLabel, shortDate };
     }
 
     function getInitials(u) {
@@ -119,6 +180,135 @@ document.addEventListener('DOMContentLoaded', () => {
         showGateError('');
     }
 
+    // ---------------- 7-DAY STUDY TIME CHART ----------------
+    function renderChartUserPills() {
+        if (!chartUserPills) return;
+        const pills = [
+            `<button type="button" class="chart-pill-btn ${selectedChartTarget === 'ALL' ? 'active' : ''}" data-target="ALL">
+                <i class="fa-solid fa-layer-group"></i> Toàn hệ thống
+             </button>`
+        ];
+        allUsersCache.forEach(u => {
+            const active = selectedChartTarget === u.id ? 'active' : '';
+            pills.push(
+                `<button type="button" class="chart-pill-btn ${active}" data-target="${escapeHtml(u.id)}">
+                    ${escapeHtml(u.display_name || u.username)}
+                 </button>`
+            );
+        });
+        chartUserPills.innerHTML = pills.join('');
+        chartUserPills.querySelectorAll('.chart-pill-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                selectedChartTarget = btn.dataset.target || 'ALL';
+                renderChartUserPills();
+                renderMain7DayChart();
+                renderUsersList();
+            });
+        });
+    }
+
+    function renderMain7DayChart() {
+        if (!chartStage) return;
+
+        let daysSeries = systemActivity7d;
+        let heading = 'Tổng toàn hệ thống — 7 ngày gần nhất';
+
+        if (selectedChartTarget !== 'ALL') {
+            const targetUser = allUsersCache.find(u => u.id === selectedChartTarget);
+            if (targetUser && targetUser.activity && Array.isArray(targetUser.activity.days)) {
+                daysSeries = targetUser.activity.days;
+                heading = `${targetUser.display_name || targetUser.username} (@${targetUser.username}) — 7 ngày gần nhất`;
+            } else {
+                selectedChartTarget = 'ALL';
+            }
+        }
+
+        if (chartTitle) chartTitle.textContent = heading;
+
+        const safeDays = Array.isArray(daysSeries) ? daysSeries : [];
+        const secs = safeDays.map(d => Number(d.seconds || 0));
+        const totalSec = secs.reduce((a, b) => a + b, 0);
+        const todaySec = secs.length > 0 ? secs[secs.length - 1] : 0;
+        const peakSec = secs.length > 0 ? Math.max(...secs) : 0;
+        const avgSec = safeDays.length > 0 ? Math.round(totalSec / safeDays.length) : 0;
+
+        if (chartStatToday) chartStatToday.textContent = formatDurationShort(todaySec);
+        if (chartStatTotal) chartStatTotal.textContent = formatDurationShort(totalSec);
+        if (chartStatAvg) chartStatAvg.textContent = formatDurationShort(avgSec);
+        if (chartStatPeak) chartStatPeak.textContent = formatDurationShort(peakSec);
+
+        // Compute clean nice Y-axis scale (minimum 10 mins = 600s when sparse so bars don't look distorted)
+        const scaleMaxSec = Math.max(peakSec, 60);
+        const midSec = Math.round(scaleMaxSec / 2);
+
+        const barsHtml = safeDays.map((item, idx) => {
+            const isToday = idx === safeDays.length - 1;
+            const s = Number(item.seconds || 0);
+            const pct = s > 0 ? Math.max(6, Math.round((s / scaleMaxSec) * 100)) : 2;
+            const meta = parseVnDateMeta(item.date, isToday);
+            const tip = `${meta.dayLabel} (${meta.shortDate}): ${formatDurationDetailed(s)}`;
+            return `
+                <div class="chart-bar-col ${isToday ? 'is-today' : ''}" title="${escapeHtml(tip)}">
+                    <span class="chart-bar-val">${formatDurationShort(s)}</span>
+                    <div class="chart-bar-track">
+                        <div class="chart-bar-fill ${s === 0 ? 'is-zero' : ''}" style="height: ${pct}%;"></div>
+                    </div>
+                    <div class="chart-bar-x">
+                        <span class="chart-x-day">${escapeHtml(meta.dayLabel)}</span>
+                        <span class="chart-x-date">${escapeHtml(meta.shortDate)}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        chartStage.innerHTML = `
+            <div class="chart-7d-plot">
+                <div class="chart-y-axis">
+                    <span>${formatDurationShort(scaleMaxSec)}</span>
+                    <span>${formatDurationShort(midSec)}</span>
+                    <span>0p</span>
+                </div>
+                <div class="chart-bars-area">
+                    <div class="chart-gridlines">
+                        <div class="chart-gridline"></div>
+                        <div class="chart-gridline"></div>
+                        <div class="chart-gridline"></div>
+                    </div>
+                    ${barsHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    function buildMiniSparklineHtml(user) {
+        const days = (user.activity && Array.isArray(user.activity.days)) ? user.activity.days : [];
+        if (days.length === 0) return '';
+        const maxSec = Math.max(...days.map(d => Number(d.seconds || 0)), 60);
+        const bars = days.map((d, idx) => {
+            const s = Number(d.seconds || 0);
+            const h = s > 0 ? Math.max(18, Math.round((s / maxSec) * 100)) : 12;
+            const isToday = idx === days.length - 1;
+            return `<span class="spark-bar ${isToday ? 'is-today' : ''} ${s === 0 ? 'is-zero' : ''}" style="height:${h}%;" title="${escapeHtml(d.date)}: ${formatDurationDetailed(s)}"></span>`;
+        }).join('');
+        return `<button type="button" class="mini-sparkline js-select-chart" data-uid="${escapeHtml(user.id)}" title="Nhấp để xem biểu đồ 7 ngày của ${escapeHtml(user.display_name || user.username)}">${bars}</button>`;
+    }
+
+    function buildStarProportionBar(red, blue, green) {
+        const total = red + blue + green;
+        if (total <= 0) return '<div class="bento-star-bar"></div>';
+        const pr = (red / total) * 100;
+        const pb = (blue / total) * 100;
+        const pg = (green / total) * 100;
+        return `
+            <div class="bento-star-bar" title="Đỏ: ${red} · Xanh dương: ${blue} · Xanh lá: ${green}">
+                <span class="bento-star-seg seg-red" style="width:${pr}%;"></span>
+                <span class="bento-star-seg seg-blue" style="width:${pb}%;"></span>
+                <span class="bento-star-seg seg-green" style="width:${pg}%;"></span>
+            </div>
+        `;
+    }
+
+    // ---------------- USER ROSTER RENDER ----------------
     function renderUsersList() {
         const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
         const filtered = allUsersCache.filter(u => {
@@ -131,26 +321,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (usersCountNote) {
             usersCountNote.textContent = q
-                ? `Hiển thị ${filtered.length} / ${allUsersCache.length} tài khoản khớp từ khóa "${q}"`
-                : `Tổng cộng ${allUsersCache.length} tài khoản đã đăng ký trên hệ thống`;
+                ? `Hiển thị ${filtered.length} / ${allUsersCache.length} tài khoản khớp "${q}"`
+                : `Tổng cộng ${allUsersCache.length} tài khoản · Nhấp vào biểu đồ nhỏ ở từng dòng để lọc biểu đồ 7 ngày phía trên`;
         }
 
         if (usersTbody) {
             if (filtered.length === 0) {
-                usersTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 32px; color: var(--text-muted);">Không tìm thấy tài khoản nào phù hợp.</td></tr>`;
+                usersTbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding: 34px; color: var(--text-muted);">Không tìm thấy tài khoản nào phù hợp.</td></tr>`;
             } else {
                 usersTbody.innerHTML = filtered.map(u => {
                     const st = u.stats || {};
+                    const act = u.activity || {};
                     const isOwner = Boolean(u.is_admin);
+                    const isSelected = selectedChartTarget === u.id;
+                    const presence = formatRelativeActive(u);
                     const roleBadge = isOwner
                         ? '<span class="admin-role-badge is-owner"><i class="fa-solid fa-crown"></i> Quản trị</span>'
                         : '<span class="admin-role-badge is-user">Người dùng</span>';
 
                     return `
-                        <tr>
+                        <tr class="${isSelected ? 'is-chart-selected' : ''}">
                             <td>
                                 <div class="admin-user-cell">
-                                    <span class="admin-avatar ${isOwner ? 'is-owner' : ''}">${escapeHtml(getInitials(u))}</span>
+                                    <div class="admin-avatar-wrap">
+                                        <span class="admin-avatar ${isOwner ? 'is-owner' : ''}">${escapeHtml(getInitials(u))}</span>
+                                        ${presence.online ? '<span class="online-presence-dot" title="Đang hoạt động"></span>' : ''}
+                                    </div>
                                     <div>
                                         <div class="admin-user-name-line">
                                             <strong>${escapeHtml(u.display_name || u.username)}</strong>
@@ -161,26 +357,42 @@ document.addEventListener('DOMContentLoaded', () => {
                                 </div>
                             </td>
                             <td>
-                                <span class="admin-mono-num">${st.folders || 0}</span> thư mục ·
-                                <span class="admin-mono-num">${st.lessons || 0}</span> bài
-                            </td>
-                            <td><span class="admin-mono-num">${(st.words || 0).toLocaleString('vi-VN')}</span></td>
-                            <td>
-                                <div class="admin-star-chips">
-                                    <span class="admin-mono-num">${(st.bookmarks || 0).toLocaleString('vi-VN')}</span>
-                                    <span class="mini-star-tag s-red" title="Sao đỏ (Rất khó nhớ)">● ${st.red || 0}</span>
-                                    <span class="mini-star-tag s-blue" title="Sao xanh dương (Nửa nhớ nửa quên)">● ${st.yellow || 0}</span>
-                                    <span class="mini-star-tag s-green" title="Sao xanh lá (Hơi khó nhớ)">● ${st.green || 0}</span>
+                                <div class="study-time-cell">
+                                    <div class="study-time-nums">
+                                        <span class="study-today-val ${(act.today_seconds || 0) === 0 ? 'is-zero' : ''}">
+                                            Hôm nay: ${formatDurationShort(act.today_seconds || 0)}
+                                        </span>
+                                        <span class="study-7d-sub">7 ngày: <strong>${formatDurationShort(act.total_7d_seconds || 0)}</strong></span>
+                                    </div>
+                                    ${buildMiniSparklineHtml(u)}
                                 </div>
                             </td>
-                            <td><span class="admin-mono-num">${st.notes || 0}</span></td>
+                            <td>
+                                <div class="vocab-metric-cell">
+                                    <span class="vocab-metric-main">${(st.words || 0).toLocaleString('vi-VN')} từ</span>
+                                    <span class="vocab-metric-sub">${st.folders || 0} thư mục · ${st.lessons || 0} bài · ${st.notes || 0} ghi chú</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="star-summary-cell">
+                                    <div class="star-row-top">
+                                        <span class="mini-star-tag s-red" title="Rất khó nhớ">● ${st.red || 0}</span>
+                                        <span class="mini-star-tag s-blue" title="Nửa nhớ nửa quên">● ${st.yellow || 0}</span>
+                                        <span class="mini-star-tag s-green" title="Hơi khó nhớ">● ${st.green || 0}</span>
+                                    </div>
+                                    ${buildStarProportionBar(st.red || 0, st.yellow || 0, st.green || 0)}
+                                </div>
+                            </td>
                             <td class="admin-time-cell">
-                                <div>Tạo: <strong>${escapeHtml(formatTime(u.created_at))}</strong></div>
-                                <div>Gần nhất: <strong>${escapeHtml(formatTime(u.last_login_at))}</strong></div>
+                                <div><strong>${escapeHtml(presence.label)}</strong></div>
+                                <div>Tạo: ${escapeHtml(formatTime(u.created_at))}</div>
                             </td>
                             <td style="text-align: right;">
                                 <div class="admin-row-actions">
-                                    <button type="button" class="tool-btn-sm js-admin-detail" data-uid="${escapeHtml(u.id)}" title="Xem danh sách thư mục & bài học">
+                                    <button type="button" class="tool-btn-sm js-select-chart" data-uid="${escapeHtml(u.id)}" title="Xem biểu đồ 7 ngày của người này">
+                                        <i class="fa-solid fa-chart-column"></i>
+                                    </button>
+                                    <button type="button" class="tool-btn-sm js-admin-detail" data-uid="${escapeHtml(u.id)}" title="Xem chi tiết bài học & thời gian">
                                         <i class="fa-regular fa-eye"></i> Chi tiết
                                     </button>
                                     <button type="button" class="tool-btn-sm js-admin-reset" data-uid="${escapeHtml(u.id)}" title="Đặt lại mật khẩu">
@@ -204,46 +416,54 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 usersCards.innerHTML = filtered.map(u => {
                     const st = u.stats || {};
+                    const act = u.activity || {};
                     const isOwner = Boolean(u.is_admin);
+                    const presence = formatRelativeActive(u);
                     const roleBadge = isOwner
                         ? '<span class="admin-role-badge is-owner"><i class="fa-solid fa-crown"></i> Quản trị</span>'
                         : '<span class="admin-role-badge is-user">Người dùng</span>';
                     return `
                         <div class="admin-mobile-card">
-                            <div class="admin-user-cell">
-                                <span class="admin-avatar ${isOwner ? 'is-owner' : ''}">${escapeHtml(getInitials(u))}</span>
-                                <div>
-                                    <div class="admin-user-name-line">
-                                        <strong>${escapeHtml(u.display_name || u.username)}</strong>
-                                        ${roleBadge}
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                                <div class="admin-user-cell">
+                                    <div class="admin-avatar-wrap">
+                                        <span class="admin-avatar ${isOwner ? 'is-owner' : ''}">${escapeHtml(getInitials(u))}</span>
+                                        ${presence.online ? '<span class="online-presence-dot"></span>' : ''}
                                     </div>
-                                    <div class="admin-user-handle">@${escapeHtml(u.username)}</div>
+                                    <div>
+                                        <div class="admin-user-name-line">
+                                            <strong>${escapeHtml(u.display_name || u.username)}</strong>
+                                            ${roleBadge}
+                                        </div>
+                                        <div class="admin-user-handle">@${escapeHtml(u.username)} · ${escapeHtml(presence.label)}</div>
+                                    </div>
                                 </div>
+                                ${buildMiniSparklineHtml(u)}
                             </div>
                             <div class="admin-mobile-metrics">
+                                <div class="admin-mobile-metric">
+                                    <strong style="color:var(--primary);">${formatDurationShort(act.today_seconds || 0)}</strong>
+                                    <span>Hôm nay</span>
+                                </div>
+                                <div class="admin-mobile-metric">
+                                    <strong>${formatDurationShort(act.total_7d_seconds || 0)}</strong>
+                                    <span>7 ngày qua</span>
+                                </div>
                                 <div class="admin-mobile-metric">
                                     <strong>${(st.words || 0).toLocaleString('vi-VN')}</strong>
                                     <span>Từ vựng</span>
                                 </div>
-                                <div class="admin-mobile-metric">
-                                    <strong>${(st.bookmarks || 0).toLocaleString('vi-VN')}</strong>
-                                    <span>Gắn sao</span>
-                                </div>
-                                <div class="admin-mobile-metric">
-                                    <strong>${st.folders || 0}/${st.lessons || 0}</strong>
-                                    <span>Thư mục/Bài</span>
-                                </div>
                             </div>
-                            <div class="admin-star-chips">
+                            <div class="star-row-top" style="flex-wrap:wrap;">
                                 <span class="mini-star-tag s-red">Đỏ: ${st.red || 0}</span>
                                 <span class="mini-star-tag s-blue">Dương: ${st.yellow || 0}</span>
                                 <span class="mini-star-tag s-green">Lá: ${st.green || 0}</span>
-                                <span class="mini-star-tag" style="background:var(--bg-surface); color:var(--text-muted);">Ghi chú: ${st.notes || 0}</span>
-                            </div>
-                            <div class="admin-time-cell" style="white-space:normal;">
-                                Tạo: <strong>${escapeHtml(formatTime(u.created_at))}</strong> · Đăng nhập: <strong>${escapeHtml(formatTime(u.last_login_at))}</strong>
+                                <span class="mini-star-tag" style="background:var(--bg-surface); color:var(--text-muted);">${st.folders || 0} thư mục · ${st.lessons || 0} bài</span>
                             </div>
                             <div class="admin-mobile-actions">
+                                <button type="button" class="tool-btn-sm js-select-chart" data-uid="${escapeHtml(u.id)}">
+                                    <i class="fa-solid fa-chart-column"></i> Biểu đồ
+                                </button>
                                 <button type="button" class="tool-btn-sm js-admin-detail" data-uid="${escapeHtml(u.id)}">
                                     <i class="fa-regular fa-eye"></i> Chi tiết
                                 </button>
@@ -265,6 +485,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function bindUserRowActions() {
+        document.querySelectorAll('.js-select-chart').forEach(btn => {
+            btn.addEventListener('click', () => {
+                selectedChartTarget = btn.dataset.uid || 'ALL';
+                renderChartUserPills();
+                renderMain7DayChart();
+                renderUsersList();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        });
         document.querySelectorAll('.js-admin-detail').forEach(btn => {
             btn.addEventListener('click', () => openUserDetailModal(btn.dataset.uid));
         });
@@ -282,17 +511,42 @@ document.addEventListener('DOMContentLoaded', () => {
             showDashboard();
 
             const sum = data.summary || {};
+            allUsersCache = Array.isArray(data.users) ? data.users : [];
+            systemActivity7d = Array.isArray(data.system_activity_7d) ? data.system_activity_7d : [];
+
             if (kpiUsers) kpiUsers.textContent = (sum.total_users || 0).toLocaleString('vi-VN');
+            if (kpiUsersSub) kpiUsersSub.textContent = `${sum.active_today_users || 0} tài khoản học hôm nay`;
+            if (kpiTimeToday) kpiTimeToday.textContent = formatDurationShort(sum.total_today_seconds || 0);
+            if (kpiTime7d) kpiTime7d.textContent = `Tổng 7 ngày: ${formatDurationShort(sum.total_7d_seconds || 0)}`;
             if (kpiWords) kpiWords.textContent = (sum.total_words || 0).toLocaleString('vi-VN');
+            if (kpiStructureSub) {
+                kpiStructureSub.textContent = `${sum.total_folders || 0} thư mục · ${sum.total_lessons || 0} bài · ${sum.total_notes || 0} ghi chú`;
+            }
             if (kpiBookmarks) kpiBookmarks.textContent = (sum.total_bookmarks || 0).toLocaleString('vi-VN');
-            if (kpiStructure) kpiStructure.textContent = `${sum.total_folders || 0} · ${sum.total_lessons || 0} · ${sum.total_notes || 0}`;
+
+            let totalRed = 0, totalBlue = 0, totalGreen = 0;
+            allUsersCache.forEach(u => {
+                totalRed += (u.stats && u.stats.red) || 0;
+                totalBlue += (u.stats && u.stats.yellow) || 0;
+                totalGreen += (u.stats && u.stats.green) || 0;
+            });
+            if (kpiStarBar) {
+                const t = totalRed + totalBlue + totalGreen;
+                kpiStarBar.innerHTML = t > 0
+                    ? `<span class="bento-star-seg seg-red" style="width:${(totalRed / t) * 100}%;"></span>
+                       <span class="bento-star-seg seg-blue" style="width:${(totalBlue / t) * 100}%;"></span>
+                       <span class="bento-star-seg seg-green" style="width:${(totalGreen / t) * 100}%;"></span>`
+                    : '';
+                kpiStarBar.title = `Đỏ: ${totalRed} · Xanh dương: ${totalBlue} · Xanh lá: ${totalGreen}`;
+            }
 
             if (storagePill) {
                 const isMongo = data.storage === 'mongodb';
-                storagePill.innerHTML = `<i class="fa-solid fa-database"></i> ${isMongo ? 'MongoDB Cloud' : 'Local Multi-User'}`;
+                storagePill.innerHTML = `<span class="status-dot"></span> ${isMongo ? 'MongoDB Cloud' : 'Local Multi-User'}`;
             }
 
-            allUsersCache = Array.isArray(data.users) ? data.users : [];
+            renderChartUserPills();
+            renderMain7DayChart();
             renderUsersList();
         } catch (err) {
             if (err && (err.status === 401 || err.status === 403)) {
@@ -312,11 +566,38 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await window.VocabAPI.adminGetUserDetail(uid);
             const u = data.user || {};
             const st = data.stats || {};
+            const act = data.activity || {};
+            const days = Array.isArray(act.days) ? act.days : [];
             const folders = Array.isArray(data.folders) ? data.folders : [];
 
             if (detailTitle) {
                 detailTitle.textContent = `${u.display_name || u.username} (@${u.username})`;
             }
+
+            const maxDaySec = Math.max(...days.map(d => Number(d.seconds || 0)), 60);
+            const detailChartHtml = days.length > 0 ? `
+                <div class="detail-chart-box">
+                    <div class="detail-chart-head">
+                        <span><i class="fa-solid fa-clock" style="color:var(--primary); margin-right:6px;"></i>Thời gian dùng web 7 ngày gần nhất</span>
+                        <span class="account-pill">Hôm nay: ${formatDurationShort(act.today_seconds || 0)} · 7 ngày: ${formatDurationShort(act.total_7d_seconds || 0)}</span>
+                    </div>
+                    <div class="detail-chart-bars">
+                        ${days.map((d, i) => {
+                            const s = Number(d.seconds || 0);
+                            const pct = s > 0 ? Math.max(10, Math.round((s / maxDaySec) * 100)) : 5;
+                            const isToday = i === days.length - 1;
+                            const meta = parseVnDateMeta(d.date, isToday);
+                            return `
+                                <div class="detail-bar-col ${isToday ? 'is-today' : ''}" title="${escapeHtml(meta.dayLabel)} (${meta.shortDate}): ${formatDurationDetailed(s)}">
+                                    <span class="detail-bar-num">${formatDurationShort(s)}</span>
+                                    <div class="detail-bar-pill" style="height:${pct}%; ${s === 0 ? 'opacity:0.3;' : ''}"></div>
+                                    <span class="detail-bar-day">${escapeHtml(meta.shortDate)}</span>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            ` : '';
 
             const foldersHtml = folders.length === 0
                 ? '<div class="account-section-box"><p class="account-section-desc" style="text-align:center;">Tài khoản này chưa tạo thư mục hoặc từ vựng nào (danh sách trống).</p></div>'
@@ -335,6 +616,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 `).join('')}</div>`;
 
             detailBody.innerHTML = `
+                ${detailChartHtml}
                 <div class="detail-stat-strip">
                     <div class="detail-stat-box"><strong>${(st.words || 0).toLocaleString('vi-VN')}</strong><span>Từ vựng</span></div>
                     <div class="detail-stat-box"><strong style="color:var(--star-red);">${st.red || 0}</strong><span>Sao đỏ</span></div>
@@ -342,9 +624,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="detail-stat-box"><strong style="color:var(--star-green);">${st.green || 0}</strong><span>Sao xanh lá</span></div>
                 </div>
                 <div style="font-size:13px; color:var(--text-muted);">
-                    Ghi chú cá nhân: <strong style="color:var(--text-main);">${st.notes || 0}</strong> ·
+                    Ghi chú: <strong style="color:var(--text-main);">${st.notes || 0}</strong> ·
                     Tạo lúc: <strong style="color:var(--text-main);">${escapeHtml(formatTime(u.created_at))}</strong> ·
-                    Đăng nhập gần nhất: <strong style="color:var(--text-main);">${escapeHtml(formatTime(u.last_login_at))}</strong>
+                    Hoạt động gần nhất: <strong style="color:var(--text-main);">${escapeHtml(formatTime(u.last_active_at || u.last_login_at))}</strong>
                 </div>
                 ${foldersHtml}
             `;
@@ -370,12 +652,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const user = allUsersCache.find(u => u.id === uid);
         if (!user) return;
         const ok = confirm(
-            `Bạn có chắc chắn muốn XÓA VĨNH VIỄN tài khoản "@${user.username}" (${user.display_name || user.username}) cùng toàn bộ từ vựng, dấu sao và ghi chú của họ?`
+            `Bạn có chắc chắn muốn XÓA VĨNH VIỄN tài khoản "@${user.username}" (${user.display_name || user.username}) cùng toàn bộ từ vựng, dấu sao, ghi chú và lịch sử học của họ?`
         );
         if (!ok) return;
 
         try {
             const res = await window.VocabAPI.adminDeleteUser(uid);
+            if (selectedChartTarget === uid) selectedChartTarget = 'ALL';
             showToast(res.message || 'Đã xóa tài khoản.');
             await loadAdminOverview();
         } catch (err) {
@@ -430,7 +713,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnRefresh) {
         btnRefresh.addEventListener('click', async () => {
             await loadAdminOverview();
-            showToast('Đã làm mới danh sách tài khoản.');
+            showToast('Đã làm mới số liệu & biểu đồ 7 ngày.');
         });
     }
 
@@ -443,11 +726,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (searchInput) {
-        searchInput.addEventListener('input', renderUsersList);
-    }
+    if (searchInput) searchInput.addEventListener('input', renderUsersList);
 
-    // Detail modal close
     ['btn-close-detail', 'btn-close-detail-footer'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('click', () => modalDetail && modalDetail.classList.add('hidden'));
@@ -456,7 +736,6 @@ document.addEventListener('DOMContentLoaded', () => {
         modalDetail.addEventListener('click', (e) => { if (e.target === modalDetail) modalDetail.classList.add('hidden'); });
     }
 
-    // Create user modal
     const btnOpenCreate = document.getElementById('btn-open-create-user');
     if (btnOpenCreate && modalCreate) {
         btnOpenCreate.addEventListener('click', () => {
@@ -493,7 +772,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Reset password modal
     ['btn-close-reset-pw', 'btn-cancel-reset-pw'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('click', () => modalResetPw && modalResetPw.classList.add('hidden'));

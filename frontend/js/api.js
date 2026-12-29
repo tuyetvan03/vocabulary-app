@@ -176,6 +176,16 @@
             });
         },
 
+        sendActivityHeartbeat(seconds, keepalive = false) {
+            const sec = Math.max(0, Math.round(Number(seconds) || 0));
+            if (sec <= 0) return Promise.resolve({ status: 'ok', recorded: 0 });
+            return requestJson('/api/activity/heartbeat', {
+                method: 'POST',
+                keepalive: Boolean(keepalive),
+                body: JSON.stringify({ seconds: sec })
+            });
+        },
+
         // ---------- ADMIN-ONLY (tuyetvan OWNER) ----------
         adminGetOverview() {
             return requestJson(`/api/admin/overview?t=${Date.now()}`);

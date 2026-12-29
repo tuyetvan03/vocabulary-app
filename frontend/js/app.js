@@ -12,6 +12,53 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let currentStorageMode = 'local';
 
+    // Daily active study time tracker (tracks active tab interaction, pauses when idle > 2m or hidden)
+    let _activityLastInteraction = Date.now();
+    let _activityPendingSec = 0;
+    let _activityTimerId = null;
+
+    function flushActivityHeartbeat(keepalive = false) {
+        if (!currentUser || !window.VocabAPI || _activityPendingSec <= 0) return;
+        const toSend = Math.min(120, Math.round(_activityPendingSec));
+        if (toSend <= 0) return;
+        _activityPendingSec = 0;
+        window.VocabAPI.sendActivityHeartbeat(toSend, keepalive).catch(() => {});
+    }
+
+    function startActivityTracker() {
+        _activityLastInteraction = Date.now();
+        if (_activityTimerId) return;
+
+        const markActive = () => { _activityLastInteraction = Date.now(); };
+        ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(evt => {
+            window.addEventListener(evt, markActive, { passive: true });
+        });
+
+        _activityTimerId = setInterval(() => {
+            if (!currentUser) return;
+            const isVisible = document.visibilityState === 'visible';
+            const isRecentlyActive = (Date.now() - _activityLastInteraction) < 120000;
+            if (isVisible && isRecentlyActive) {
+                _activityPendingSec += 5;
+                if (_activityPendingSec >= 30) {
+                    flushActivityHeartbeat(false);
+                }
+            }
+        }, 5000);
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && _activityPendingSec >= 5) {
+                flushActivityHeartbeat(true);
+            } else if (document.visibilityState === 'visible') {
+                _activityLastInteraction = Date.now();
+            }
+        });
+
+        window.addEventListener('pagehide', () => {
+            if (_activityPendingSec >= 5) flushActivityHeartbeat(true);
+        });
+    }
+
     function getScopedStorageKey(baseKey) {
         if (currentUser && currentUser.id) {
             return `vf_u_${currentUser.id}_${baseKey}`;
@@ -8096,7 +8143,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const adminBtn = document.getElementById('btn-open-admin-page');
         if (adminBtn) {
-            adminBtn.classList.toggle('hidden', !Boolean(user.is_admin));
+            const isAdmin = Boolean(
+                user.is_admin ||
+                (String(user.username || '').toLowerCase() === 'tuyetvan' && (user.role === 'owner' || user.role === 'admin'))
+            );
+            adminBtn.classList.toggle('hidden', !isAdmin);
         }
     }
 
@@ -8171,6 +8222,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         resetWorkspaceMemory();
         currentUser = user;
+        _activityPendingSec = 0;
+        startActivityTracker();
         updateUserProfileDisplays(user);
         updateStorageStatusBadges(true, storageMode);
 
@@ -8212,6 +8265,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function handleUserLogout() {
+        flushActivityHeartbeat(true);
         try {
             if (window.VocabAPI) await window.VocabAPI.logout();
         } catch (e) {

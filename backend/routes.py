@@ -95,6 +95,8 @@ def handle_get_api(path: str, headers: Optional[Mapping[str, Any]] = None) -> Op
             return err_res
 
         all_users = storage.list_all_users()
+        date_keys_7d = storage.get_last_n_vn_date_keys(7)
+        system_daily_totals = {dk: 0 for dk in date_keys_7d}
         user_rows = []
         totals = {
             "total_users": len(all_users),
@@ -103,21 +105,38 @@ def handle_get_api(path: str, headers: Optional[Mapping[str, Any]] = None) -> Op
             "total_words": 0,
             "total_bookmarks": 0,
             "total_notes": 0,
+            "total_today_seconds": 0,
+            "total_7d_seconds": 0,
+            "active_today_users": 0,
         }
 
         for u in all_users:
             uid = u["id"]
             detail = storage.get_user_detailed_summary(uid)
             st = detail["stats"]
+            act = storage.get_user_activity_last_7_days(uid, date_keys_7d)
+
             totals["total_folders"] += st["folders"]
             totals["total_lessons"] += st["lessons"]
             totals["total_words"] += st["words"]
             totals["total_bookmarks"] += st["bookmarks"]
             totals["total_notes"] += st["notes"]
+            totals["total_today_seconds"] += act["today_seconds"]
+            totals["total_7d_seconds"] += act["total_7d_seconds"]
+            if act["today_seconds"] > 0:
+                totals["active_today_users"] += 1
+
+            for item in act["days"]:
+                system_daily_totals[item["date"]] += item["seconds"]
 
             pub = auth.to_public_user(u)
             pub["stats"] = st
+            pub["activity"] = act
             user_rows.append(pub)
+
+        system_activity_7d = [
+            {"date": dk, "seconds": system_daily_totals[dk]} for dk in date_keys_7d
+        ]
 
         return (
             200,
@@ -126,6 +145,8 @@ def handle_get_api(path: str, headers: Optional[Mapping[str, Any]] = None) -> Op
                 "storage": storage.get_backend_mode(),
                 "admin": auth.to_public_user(admin_user),  # type: ignore
                 "summary": totals,
+                "activity_dates": date_keys_7d,
+                "system_activity_7d": system_activity_7d,
                 "users": user_rows,
             },
             [],
@@ -142,6 +163,7 @@ def handle_get_api(path: str, headers: Optional[Mapping[str, Any]] = None) -> Op
             return 404, {"status": "error", "error": "Không tìm thấy tài khoản này."}, []
 
         detail = storage.get_user_detailed_summary(target_user["id"])
+        act = storage.get_user_activity_last_7_days(target_user["id"])
         return (
             200,
             {
@@ -149,6 +171,7 @@ def handle_get_api(path: str, headers: Optional[Mapping[str, Any]] = None) -> Op
                 "user": auth.to_public_user(target_user),
                 "stats": detail["stats"],
                 "folders": detail["folders"],
+                "activity": act,
             },
             [],
         )
@@ -367,6 +390,21 @@ def handle_post_api(
 
         storage.delete_user_and_data(target_user["id"])
         return 200, {"status": "ok", "message": f"Đã xóa tài khoản @{target_user['username']} cùng toàn bộ dữ liệu."}, []
+
+    if path == "/api/activity/heartbeat":
+        user = _get_authenticated_user(headers)
+        if not user:
+            return _unauthorized_response()
+        if not isinstance(data, dict):
+            return 400, {"status": "error", "error": "Invalid heartbeat payload."}, []
+        try:
+            sec = int(data.get("seconds", 0))
+        except Exception:
+            sec = 0
+        if sec <= 0:
+            return 200, {"status": "ok", "recorded": 0}, []
+        res = storage.record_user_activity(user["id"], sec)
+        return 200, {"status": "ok", **res}, []
 
     if path in (
         "/api/folders",

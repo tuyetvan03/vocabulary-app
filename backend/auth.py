@@ -213,5 +213,6 @@ def to_public_user(user: Dict[str, Any]) -> Dict[str, Any]:
         "is_admin": is_admin_user(user),
         "created_at": user.get("created_at", ""),
         "last_login_at": user.get("last_login_at", ""),
+        "last_active_at": user.get("last_active_at", ""),
     }
 
