@@ -43,20 +43,34 @@
     async function requestJson(path, options = {}) {
         const url = `${API_BASE}${path}`;
         const token = getStoredToken();
+        const { timeoutMs, ...restOptions } = options;
         const headers = {
-            ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+            ...(restOptions.body ? { 'Content-Type': 'application/json' } : {}),
             ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-            ...(options.headers || {})
+            ...(restOptions.headers || {})
         };
+
+        let controller = null;
+        let timeoutId = null;
+        if (timeoutMs && timeoutMs > 0 && typeof AbortController !== 'undefined' && !restOptions.signal) {
+            controller = new AbortController();
+            timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        }
 
         const fetchOpts = {
             cache: 'no-store',
             credentials: 'include',
-            ...options,
+            ...restOptions,
+            ...(controller ? { signal: controller.signal } : {}),
             headers
         };
 
-        const res = await fetch(url, fetchOpts);
+        let res;
+        try {
+            res = await fetch(url, fetchOpts);
+        } finally {
+            if (timeoutId) clearTimeout(timeoutId);
+        }
         let parsed = null;
         try {
             parsed = await res.json();
@@ -87,8 +101,8 @@
         },
 
         // ---------- AUTH ----------
-        getMe() {
-            return requestJson(`/api/auth/me?t=${Date.now()}`);
+        getMe(opts = {}) {
+            return requestJson(`/api/auth/me?t=${Date.now()}`, opts);
         },
 
         async login(username, password) {
@@ -128,8 +142,8 @@
         },
 
         // ---------- PER-USER DATA ----------
-        loadBootstrap() {
-            return requestJson(`/api/bootstrap?t=${Date.now()}`);
+        loadBootstrap(opts = {}) {
+            return requestJson(`/api/bootstrap?t=${Date.now()}`, opts);
         },
 
         loadFolders() {

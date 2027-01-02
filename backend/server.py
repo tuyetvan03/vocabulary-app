@@ -43,6 +43,8 @@ class VocabFlowHandler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
+        if self.path and urlparse(self.path).path == "/sw.js":
+            self.send_header("Service-Worker-Allowed", "/")
         super().end_headers()
 
     def _send_json(

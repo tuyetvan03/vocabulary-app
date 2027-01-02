@@ -66,6 +66,414 @@ document.addEventListener('DOMContentLoaded', () => {
         return baseKey;
     }
 
+    let isOfflineSession = false;
+
+    let isRestoringTabState = false;
+
+    const flippedGridKeys = new Set();
+
+    const CACHED_USER_KEY = 'vf_cached_user_v1';
+
+    function getTabStateStorageKey(uid) {
+        return `vf_tab_state_u_${uid}`;
+    }
+
+    function getPwaFallbackStateKey(uid) {
+        return `vf_pwa_last_state_u_${uid}`;
+    }
+
+    function isStandalonePwaMode() {
+        try {
+            return Boolean(
+                (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+                window.navigator.standalone === true
+            );
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function saveCachedUserProfile(user) {
+        try {
+            if (user && user.id) {
+                localStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+            } else {
+                localStorage.removeItem(CACHED_USER_KEY);
+            }
+        } catch (e) {}
+    }
+
+    function loadCachedUserProfile() {
+        try {
+            const raw = localStorage.getItem(CACHED_USER_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return (parsed && parsed.id) ? parsed : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function getOfflineDirtyFlags(uid) {
+        if (!uid) return { folders: false, bookmarks: false, notes: false };
+        try {
+            const raw = localStorage.getItem(`vf_u_${uid}_dirty`);
+            const parsed = raw ? JSON.parse(raw) : null;
+            return {
+                folders: Boolean(parsed && parsed.folders),
+                bookmarks: Boolean(parsed && parsed.bookmarks),
+                notes: Boolean(parsed && parsed.notes)
+            };
+        } catch (e) {
+            return { folders: false, bookmarks: false, notes: false };
+        }
+    }
+
+    function setOfflineDirtyFlag(kind, isDirty) {
+        if (!currentUser || !currentUser.id) return;
+        const uid = currentUser.id;
+        const flags = getOfflineDirtyFlags(uid);
+        flags[kind] = Boolean(isDirty);
+        try {
+            if (!flags.folders && !flags.bookmarks && !flags.notes) {
+                localStorage.removeItem(`vf_u_${uid}_dirty`);
+            } else {
+                localStorage.setItem(`vf_u_${uid}_dirty`, JSON.stringify(flags));
+            }
+        } catch (e) {}
+    }
+
+    function loadScopedLocalCache(uid) {
+        let folders = [];
+        let bookmarks = {};
+        let notes = {};
+        try {
+            const fRaw = localStorage.getItem(`vf_u_${uid}_folders`);
+            if (fRaw) {
+                const fParsed = JSON.parse(fRaw);
+                if (Array.isArray(fParsed)) folders = sanitizeUserFolders(fParsed);
+            }
+        } catch (e) {}
+        try {
+            const bRaw = localStorage.getItem(`vf_u_${uid}_bookmarks`);
+            if (bRaw) bookmarks = JSON.parse(bRaw) || {};
+        } catch (e) {}
+        try {
+            const nRaw = localStorage.getItem(`vf_u_${uid}_notes`);
+            if (nRaw) notes = JSON.parse(nRaw) || {};
+        } catch (e) {}
+        return { folders, bookmarks, notes };
+    }
+
+    async function syncPendingOfflineChanges(uid, showNotice = false) {
+        if (!uid || !window.VocabAPI) return false;
+        const flags = getOfflineDirtyFlags(uid);
+        if (!flags.folders && !flags.bookmarks && !flags.notes) return false;
+        const cached = loadScopedLocalCache(uid);
+        let syncedAny = false;
+        try {
+            if (flags.folders) {
+                await window.VocabAPI.saveFolders(cached.folders);
+                setOfflineDirtyFlag('folders', false);
+                syncedAny = true;
+            }
+            if (flags.bookmarks) {
+                await window.VocabAPI.saveBookmarks(cached.bookmarks);
+                setOfflineDirtyFlag('bookmarks', false);
+                syncedAny = true;
+            }
+            if (flags.notes) {
+                await window.VocabAPI.saveNotes(cached.notes);
+                setOfflineDirtyFlag('notes', false);
+                syncedAny = true;
+            }
+            if (syncedAny && showNotice) {
+                showToast('Đã kết nối lại mạng — tự động đồng bộ thay đổi lên Cloud!');
+            }
+            return syncedAny;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function detectTopVisibleCardIndex() {
+        let nodes = null;
+        if (activeViewMode === 'cards' && viewCardsContainer) {
+            nodes = viewCardsContainer.querySelectorAll('.vocab-card[data-card-idx]');
+        } else if (activeViewMode === 'flipgrid' && flipgridCards) {
+            nodes = flipgridCards.querySelectorAll('.flip-grid-card[data-card-idx]');
+        } else if (activeViewMode === 'table' && tableBody) {
+            nodes = tableBody.querySelectorAll('tr[data-card-idx]');
+        }
+        if (!nodes || nodes.length === 0) return -1;
+        const topThreshold = window.innerWidth <= 768 ? 40 : 96;
+        let fallbackIdx = -1;
+        for (let i = 0; i < nodes.length; i++) {
+            const rect = nodes[i].getBoundingClientRect();
+            const idx = parseInt(nodes[i].dataset.cardIdx, 10);
+            if (isNaN(idx)) continue;
+            if (rect.bottom > topThreshold + 44) {
+                return idx;
+            }
+            if (fallbackIdx === -1 && rect.bottom > topThreshold) {
+                fallbackIdx = idx;
+            }
+        }
+        return fallbackIdx;
+    }
+
+    function saveTabState() {
+        if (!currentUser || !currentUser.id || isRestoringTabState) return;
+        const uid = currentUser.id;
+        let quizSnap = null;
+        if (activeViewMode === 'quiz' && Array.isArray(quizQuestions) && quizQuestions.length > 0 && quizQuestions.length <= 250) {
+            quizSnap = {
+                source: quizSourceSelect ? quizSourceSelect.value : 'CURRENT',
+                mode: quizModeSelect ? quizModeSelect.value : 'PRACTICE',
+                type: quizTypeSelect ? quizTypeSelect.value : 'MIXED',
+                currentQIdx,
+                quizScore,
+                quizExecutionMode,
+                isFinished: Boolean(quizResultsCard && !quizResultsCard.classList.contains('hidden')),
+                questions: quizQuestions
+            };
+        }
+
+        const snapshot = {
+            v: 2,
+            savedAt: Date.now(),
+            activeLessonId,
+            selectedLessonIds: Array.isArray(selectedLessonIds) ? [...selectedLessonIds] : [],
+            selectedFolderId,
+            activeLevel,
+            searchQuery,
+            nValue: nInput ? String(nInput.value || '10') : '10',
+            activeViewMode,
+            flashcardDirection,
+            flipGridDirection,
+            flashcardIndex,
+            currentWordKeys: Array.isArray(currentWords) ? currentWords.map(w => getWordId(w)).filter(Boolean) : [],
+            flippedGridKeys: Array.from(flippedGridKeys).slice(0, 600),
+            scrollY: Math.max(0, Math.round(window.scrollY || document.documentElement.scrollTop || 0)),
+            anchorCardIdx: detectTopVisibleCardIndex(),
+            quiz: quizSnap
+        };
+
+        try {
+            const serialized = JSON.stringify(snapshot);
+            // sessionStorage is strictly scoped per browser tab (Tab 1, Tab 2, Tab 3 stay 100% independent!)
+            sessionStorage.setItem(getTabStateStorageKey(uid), serialized);
+            // Also keep a cold-launch fallback ONLY for installed standalone Home Screen PWA recovery
+            if (isStandalonePwaMode()) {
+                localStorage.setItem(getPwaFallbackStateKey(uid), serialized);
+            }
+        } catch (e) {
+            // ignore storage quota edge cases
+        }
+    }
+
+    let _scrollSaveDebounce = null;
+    function scheduleScrollStateSave() {
+        if (!currentUser || isRestoringTabState) return;
+        if (_scrollSaveDebounce) clearTimeout(_scrollSaveDebounce);
+        _scrollSaveDebounce = setTimeout(() => {
+            saveTabState();
+        }, 220);
+    }
+
+    function readSavedTabState(uid) {
+        if (!uid) return null;
+        try {
+            const tabRaw = sessionStorage.getItem(getTabStateStorageKey(uid));
+            if (tabRaw) {
+                const parsed = JSON.parse(tabRaw);
+                if (parsed && parsed.v === 2) return parsed;
+            }
+            if (isStandalonePwaMode()) {
+                const pwaRaw = localStorage.getItem(getPwaFallbackStateKey(uid));
+                if (pwaRaw) {
+                    const parsed = JSON.parse(pwaRaw);
+                    if (parsed && parsed.v === 2) return parsed;
+                }
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function updateFilterBadgeUi() {
+        let levelText = 'Tất cả từ vựng';
+        if (activeLevel === 'ALL') levelText = 'Tất cả từ vựng';
+        else if (activeLevel === 'BOOKMARKS') levelText = '⭐ Tất cả từ gắn sao';
+        else if (activeLevel === 'STAR_RED') levelText = '🔴 Rất khó nhớ (Sao đỏ)';
+        else if (activeLevel === 'STAR_YELLOW') levelText = '🔵 Nửa nhớ nửa quên (Sao xanh dương)';
+        else if (activeLevel === 'STAR_GREEN') levelText = '🟢 Hơi khó nhớ (Sao xanh lá)';
+        else if (activeLevel === 'STAR_NONE') levelText = '☆ Đã nhớ (Không màu)';
+        else levelText = `Cấp ${activeLevel}`;
+
+        if (searchQuery && searchQuery.length > 0) {
+            levelText += ` | Tìm: "${searchQuery}"`;
+        }
+        if (currentFilterBadge) currentFilterBadge.textContent = `Nhóm: ${levelText}`;
+    }
+
+    function scrollToRestoredPosition(saved, onSettled) {
+        if (!saved) {
+            if (typeof onSettled === 'function') onSettled();
+            return;
+        }
+        try {
+            if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        } catch (e) {}
+        let userTouched = false;
+        const markTouched = () => { userTouched = true; };
+        window.addEventListener('touchstart', markTouched, { once: true, passive: true });
+        window.addEventListener('wheel', markTouched, { once: true, passive: true });
+
+        const doScroll = () => {
+            if (userTouched) return;
+            const idx = typeof saved.anchorCardIdx === 'number' ? saved.anchorCardIdx : -1;
+            let targetEl = null;
+            if (idx > 0) {
+                if (activeViewMode === 'cards' && viewCardsContainer) {
+                    targetEl = viewCardsContainer.querySelector(`.vocab-card[data-card-idx="${idx}"]`);
+                } else if (activeViewMode === 'flipgrid' && flipgridCards) {
+                    targetEl = flipgridCards.querySelector(`.flip-grid-card[data-card-idx="${idx}"]`);
+                } else if (activeViewMode === 'table' && tableBody) {
+                    targetEl = tableBody.querySelector(`tr[data-card-idx="${idx}"]`);
+                }
+            }
+            if (targetEl) {
+                const offset = window.innerWidth <= 768 ? 12 : 84;
+                const y = Math.max(0, targetEl.getBoundingClientRect().top + window.scrollY - offset);
+                window.scrollTo({ top: y, behavior: 'auto' });
+            } else if (saved.scrollY && saved.scrollY > 0) {
+                window.scrollTo({ top: saved.scrollY, behavior: 'auto' });
+            }
+        };
+        requestAnimationFrame(() => {
+            doScroll();
+            setTimeout(doScroll, 120);
+            setTimeout(() => {
+                doScroll();
+                if (typeof onSettled === 'function') onSettled();
+            }, 340);
+        });
+    }
+
+    function restoreTabStateForCurrentUser() {
+        if (!currentUser || !currentUser.id) return false;
+        const saved = readSavedTabState(currentUser.id);
+        if (!saved) return false;
+
+        let willRestoreScroll = false;
+        isRestoringTabState = true;
+        try {
+            if (saved.selectedFolderId) selectedFolderId = saved.selectedFolderId;
+            if (Array.isArray(saved.selectedLessonIds) && saved.selectedLessonIds.length > 0) {
+                selectedLessonIds = [...saved.selectedLessonIds];
+            }
+            if (saved.activeLessonId) activeLessonId = saved.activeLessonId;
+
+            ensureValidFolderSelection();
+
+            if (saved.activeLevel) activeLevel = saved.activeLevel;
+            searchQuery = String(saved.searchQuery || '');
+            if (searchInput) searchInput.value = searchQuery;
+            if (btnClearSearch) btnClearSearch.classList.toggle('hidden', searchQuery.length === 0);
+            if (nInput && saved.nValue) nInput.value = saved.nValue;
+            if (saved.flashcardDirection) flashcardDirection = saved.flashcardDirection;
+            if (saved.flipGridDirection) flipGridDirection = saved.flipGridDirection;
+
+            flippedGridKeys.clear();
+            if (Array.isArray(saved.flippedGridKeys)) {
+                saved.flippedGridKeys.forEach(k => { if (k) flippedGridKeys.add(String(k)); });
+            }
+
+            populateActiveLessonSelect();
+            updateDatasetStats();
+
+            // Reconstruct exact displayed/shuffled word order from currentWordKeys!
+            const pool = getActiveDataset();
+            const byId = new Map();
+            const byWord = new Map();
+            pool.forEach(w => {
+                const k = getWordId(w);
+                if (k && !byId.has(k)) byId.set(k, w);
+                const wTxt = String(w.word || '').trim().toLowerCase();
+                if (wTxt && !byWord.has(wTxt)) byWord.set(wTxt, w);
+            });
+
+            let restoredWords = [];
+            if (Array.isArray(saved.currentWordKeys) && saved.currentWordKeys.length > 0) {
+                saved.currentWordKeys.forEach(k => {
+                    const hit = byId.get(String(k)) || byWord.get(String(k).toLowerCase());
+                    if (hit) restoredWords.push(hit);
+                });
+            }
+
+            if (restoredWords.length > 0) {
+                currentWords = restoredWords;
+                if (resultCount) resultCount.textContent = currentWords.length;
+                updateFilterBadgeUi();
+                syncActiveFilterChips();
+                updateStarFilterCounts();
+            } else {
+                generateRandomWords(false);
+            }
+
+            const savedFcIdx = parseInt(saved.flashcardIndex, 10);
+            if (!isNaN(savedFcIdx) && currentWords.length > 0) {
+                flashcardIndex = Math.max(0, Math.min(savedFcIdx, currentWords.length - 1));
+            } else {
+                flashcardIndex = 0;
+            }
+
+            renderCardsView();
+            renderFlipGridView();
+            renderTableView();
+            updateFlashcardView();
+
+            const targetMode = ['cards', 'flipgrid', 'table', 'flashcard', 'quiz'].includes(saved.activeViewMode)
+                ? saved.activeViewMode
+                : 'cards';
+
+            if (targetMode === 'quiz' && saved.quiz && Array.isArray(saved.quiz.questions) && saved.quiz.questions.length > 0) {
+                setViewMode('quiz', { skipAutoStartQuiz: true });
+                if (quizSourceSelect && saved.quiz.source) quizSourceSelect.value = saved.quiz.source;
+                if (quizModeSelect && saved.quiz.mode) quizModeSelect.value = saved.quiz.mode;
+                if (quizTypeSelect && saved.quiz.type) quizTypeSelect.value = saved.quiz.type;
+                quizExecutionMode = saved.quiz.quizExecutionMode || 'PRACTICE';
+                quizQuestions = saved.quiz.questions;
+                currentQIdx = Math.max(0, Math.min(Number(saved.quiz.currentQIdx || 0), quizQuestions.length - 1));
+                quizScore = Number(saved.quiz.quizScore || 0);
+                if (quizTotalIdxSpan) quizTotalIdxSpan.textContent = quizQuestions.length;
+                if (quizProgressBarContainer) quizProgressBarContainer.classList.remove('hidden');
+                if (btnQuizFinishEarly) btnQuizFinishEarly.classList.remove('hidden');
+                if (quizQuestionBox) quizQuestionBox.classList.remove('hidden');
+                if (quizResultsCard) quizResultsCard.classList.add('hidden');
+                updateQuizSummaryBadge();
+                updateQuizProgressCounters();
+                if (saved.quiz.isFinished && typeof showQuizResults === 'function') {
+                    showQuizResults();
+                } else {
+                    renderQuizQuestion();
+                }
+            } else {
+                setViewMode(targetMode);
+                if (targetMode === 'cards' || targetMode === 'flipgrid' || targetMode === 'table') {
+                    willRestoreScroll = true;
+                    scrollToRestoredPosition(saved, () => saveTabState());
+                }
+            }
+            return true;
+        } finally {
+            isRestoringTabState = false;
+            if (!willRestoreScroll) {
+                saveTabState();
+            }
+        }
+    }
+
     // App state
 
     let activeLevel = 'ALL';
@@ -941,8 +1349,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (window.VocabAPI && currentUser) {
 
             window.VocabAPI.saveFolders(userFolders)
-
-                .catch(err => console.log('Đã lưu local (Backend offline):', err));
+                .then(() => setOfflineDirtyFlag('folders', false))
+                .catch(err => {
+                    setOfflineDirtyFlag('folders', true);
+                    console.log('Đã lưu tạm trên máy (sẽ tự đồng bộ khi có mạng):', err);
+                });
 
         }
 
@@ -1133,8 +1544,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (window.VocabAPI && currentUser) {
 
             window.VocabAPI.saveNotes(userNotes)
-
-                .catch(e => console.log('Notes saved local only:', e));
+                .then(() => setOfflineDirtyFlag('notes', false))
+                .catch(e => {
+                    setOfflineDirtyFlag('notes', true);
+                    console.log('Đã lưu ghi chú tạm trên máy (sẽ tự đồng bộ khi có mạng):', e);
+                });
 
         }
 
@@ -1504,7 +1918,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const payload = serializeBookmarksMap();
         if (window.VocabAPI && currentUser) {
             window.VocabAPI.saveBookmarks(payload)
-                .catch(err => console.log('Đã lưu local (Backend offline):', err));
+                .then(() => setOfflineDirtyFlag('bookmarks', false))
+                .catch(err => {
+                    setOfflineDirtyFlag('bookmarks', true);
+                    console.log('Đã lưu sao tạm trên máy (sẽ tự đồng bộ khi có mạng):', err);
+                });
         }
     }
 
@@ -4617,6 +5035,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 flipGridDirection = 'EN_TO_VI';
                 localStorage.setItem('flipgrid_direction', flipGridDirection);
                 renderFlipGridView();
+                saveTabState();
             });
         }
 
@@ -4625,22 +5044,29 @@ document.addEventListener('DOMContentLoaded', () => {
                 flipGridDirection = 'VI_TO_EN';
                 localStorage.setItem('flipgrid_direction', flipGridDirection);
                 renderFlipGridView();
+                saveTabState();
             });
         }
 
         if (btnFlipgridRevealAll) {
             btnFlipgridRevealAll.addEventListener('click', () => {
                 if (flipgridCards) {
-                    flipgridCards.querySelectorAll('.flip-grid-card').forEach(c => c.classList.add('flipped'));
+                    flipgridCards.querySelectorAll('.flip-grid-card').forEach(c => {
+                        c.classList.add('flipped');
+                        if (c.dataset.wordKey) flippedGridKeys.add(c.dataset.wordKey);
+                    });
+                    saveTabState();
                 }
             });
         }
 
         if (btnFlipgridHideAll) {
             btnFlipgridHideAll.addEventListener('click', () => {
+                flippedGridKeys.clear();
                 if (flipgridCards) {
                     flipgridCards.querySelectorAll('.flip-grid-card').forEach(c => c.classList.remove('flipped'));
                 }
+                saveTabState();
             });
         }
 
@@ -5479,7 +5905,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         updateFlashcardView();
 
-
+        saveTabState();
 
         if (isUserClick && currentWords.length > 0) {
 
@@ -5621,6 +6047,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             card.className = `vocab-card ${starLevel ? `card-star-${starLevel}` : ''}`;
 
+            card.dataset.cardIdx = String(index);
+
+            card.dataset.wordKey = wordKey;
+
             card.innerHTML = `
 
                 <div class="card-top">
@@ -5673,7 +6103,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     <a href="https://dictionary.cambridge.org/dictionary/english/${encodeURIComponent(item.word)}" 
 
-                       target="_blank" class="card-btn">
+                       target="_blank" rel="noopener noreferrer" class="card-btn">
 
                         <i class="fa-solid fa-arrow-up-right-from-square"></i> Cambridge
 
@@ -5791,7 +6221,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>`;
 
             const card = document.createElement('div');
-            card.className = `flip-grid-card ${starLevel ? `card-star-${starLevel}` : ''}`;
+            const isFlippedCard = flippedGridKeys.has(wordKey);
+            card.className = `flip-grid-card ${starLevel ? `card-star-${starLevel}` : ''} ${isFlippedCard ? 'flipped' : ''}`;
+            card.dataset.cardIdx = String(index);
+            card.dataset.wordKey = wordKey;
             card.innerHTML = `
                 <div class="flip-grid-card-inner">
                     <div class="flip-grid-face flip-grid-front">
@@ -5811,7 +6244,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <button type="button" class="card-btn btn-speak" data-word="${escapeHtml(item.word)}">
                                 <i class="fa-solid fa-volume-high"></i> Nghe
                             </button>
-                            <a href="https://dictionary.cambridge.org/dictionary/english/${encodeURIComponent(item.word)}" target="_blank" class="card-btn btn-cambridge-link">
+                            <a href="https://dictionary.cambridge.org/dictionary/english/${encodeURIComponent(item.word)}" target="_blank" rel="noopener noreferrer" class="card-btn btn-cambridge-link">
                                 <i class="fa-solid fa-arrow-up-right-from-square"></i> Cambridge
                             </a>
                         </div>
@@ -5821,7 +6254,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             card.addEventListener('click', (e) => {
                 if (e.target.closest('button, a')) return;
-                card.classList.toggle('flipped');
+                const nowFlipped = card.classList.toggle('flipped');
+                if (nowFlipped) flippedGridKeys.add(wordKey);
+                else flippedGridKeys.delete(wordKey);
+                saveTabState();
             });
 
             flipgridCards.appendChild(card);
@@ -5891,6 +6327,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
             const row = document.createElement('tr');
+
+            row.dataset.cardIdx = String(index);
+
+            row.dataset.wordKey = wordKey;
 
             row.innerHTML = `
 
@@ -6136,11 +6576,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         fcNext.style.opacity = flashcardIndex === currentWords.length - 1 ? '0.5' : '1';
 
+        saveTabState();
+
     }
 
 
 
-    function setViewMode(mode) {
+    function setViewMode(mode, options = {}) {
 
         activeViewMode = mode;
 
@@ -6220,19 +6662,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
             btnQuizRetryHeader.classList.remove('hidden');
 
-            startQuiz(true);
+            if (!options || !options.skipAutoStartQuiz) {
 
-            setTimeout(() => {
+                startQuiz(true);
 
-                if (viewQuizContainer) {
+                setTimeout(() => {
 
-                    viewQuizContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    if (viewQuizContainer) {
 
-                }
+                        viewQuizContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-            }, 60);
+                    }
+
+                }, 60);
+
+            }
 
         }
+
+        saveTabState();
 
     }
 
@@ -6936,6 +7384,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         qPos.textContent = `${currentWord.pos || ''} [${currentWord.level || 'B2'}]`;
 
+        saveTabState();
+
         if (quizQStarBtn) {
             quizQStarBtn.dataset.id = getWordId(currentWord);
             quizQStarBtn.dataset.word = currentWord.word || '';
@@ -7386,6 +7836,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         updateQuizProgressCounters();
 
+        saveTabState();
+
     }
 
 
@@ -7462,6 +7914,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         updateQuizProgressCounters();
 
+        saveTabState();
+
     }
 
 
@@ -7501,6 +7955,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const total = quizQuestions.length;
 
         const pct = Math.round((quizScore / total) * 100);
+
+        saveTabState();
 
 
 
@@ -8075,37 +8531,39 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateStorageStatusBadges(isOnline, storageMode) {
         currentStorageMode = storageMode || 'local';
         const isMongo = currentStorageMode === 'mongodb';
-        const label = isOnline
-            ? (isMongo ? 'MongoDB Cloud' : 'Backend Online')
-            : 'Máy chủ đang tắt';
-        const desc = isOnline
-            ? (isMongo ? 'Đã kết nối MongoDB Atlas — đồng bộ 24/7 theo tài khoản' : 'Đã kết nối Backend API — lưu tách biệt từng tài khoản')
-            : 'Không thể kết nối Backend API. Vui lòng chạy python server.py.';
+        const isOffline = !isOnline || currentStorageMode === 'offline';
+        const label = isOffline
+            ? 'Offline (lưu máy)'
+            : (isMongo ? 'MongoDB Cloud' : 'Backend Online');
+        const desc = isOffline
+            ? 'Đang mất mạng — mọi thay đổi đang được lưu tạm và sẽ tự đồng bộ khi có mạng lại'
+            : (isMongo ? 'Đã kết nối MongoDB Atlas — đồng bộ 24/7 theo tài khoản' : 'Đã kết nối Backend API — lưu tách biệt từng tài khoản');
 
         const apiStatusBadge = document.getElementById('api-status-badge');
         if (apiStatusBadge) {
-            apiStatusBadge.classList.toggle('is-online', isOnline);
-            apiStatusBadge.classList.toggle('is-offline', !isOnline);
+            apiStatusBadge.classList.toggle('is-online', !isOffline);
+            apiStatusBadge.classList.toggle('is-offline', isOffline);
             apiStatusBadge.innerHTML = `<span class="status-dot"></span> ${label}`;
             apiStatusBadge.title = desc;
         }
 
         const authStoragePill = document.getElementById('auth-storage-pill');
         if (authStoragePill) {
-            authStoragePill.classList.toggle('is-online', isOnline);
-            authStoragePill.classList.toggle('is-offline', !isOnline);
-            authStoragePill.innerHTML = `<span class="status-dot"></span> ${isOnline ? (isMongo ? 'Sẵn sàng • MongoDB Cloud' : 'Sẵn sàng • Lưu tách biệt theo tài khoản') : 'Chưa kết nối Backend Server'}`;
+            authStoragePill.classList.toggle('is-online', !isOffline);
+            authStoragePill.classList.toggle('is-offline', isOffline);
+            authStoragePill.innerHTML = `<span class="status-dot"></span> ${!isOffline ? (isMongo ? 'Sẵn sàng • MongoDB Cloud' : 'Sẵn sàng • Lưu tách biệt theo tài khoản') : 'Đang ngoại tuyến (Offline)'}`;
         }
 
         const accountStorageBadge = document.getElementById('account-storage-badge');
         if (accountStorageBadge) {
-            accountStorageBadge.innerHTML = `<i class="fa-solid fa-database"></i> ${isMongo ? 'MongoDB Cloud' : 'Local Multi-User'}`;
+            accountStorageBadge.innerHTML = `<i class="fa-solid fa-database"></i> ${isOffline ? 'Offline (tạm lưu máy)' : (isMongo ? 'MongoDB Cloud' : 'Local Multi-User')}`;
         }
     }
 
     function resetWorkspaceMemory() {
         userFolders = [];
         bookmarkLevels.clear();
+        flippedGridKeys.clear();
         userNotes = {};
         currentWords = [];
         activeLessonId = null;
@@ -8215,57 +8673,92 @@ document.addEventListener('DOMContentLoaded', () => {
         switchAuthTab(defaultTab);
     }
 
-    async function enterAuthenticatedWorkspace(user, storageMode) {
+    async function enterAuthenticatedWorkspace(user, storageMode, options = {}) {
         const authScreen = document.getElementById('auth-screen');
         const studioLayout = document.getElementById('studio-layout');
         const mobileNav = document.getElementById('mobile-bottom-nav');
 
+        const offlineMode = Boolean(options && options.offlineMode);
+        isOfflineSession = offlineMode;
+
         resetWorkspaceMemory();
         currentUser = user;
+        saveCachedUserProfile(user);
         _activityPendingSec = 0;
         startActivityTracker();
         updateUserProfileDisplays(user);
-        updateStorageStatusBadges(true, storageMode);
+        updateStorageStatusBadges(!offlineMode, offlineMode ? 'offline' : storageMode);
 
         if (authScreen) authScreen.classList.add('hidden');
         if (studioLayout) studioLayout.classList.remove('hidden');
         if (mobileNav) mobileNav.classList.remove('hidden');
 
-        try {
-            const boot = await window.VocabAPI.loadBootstrap();
-            userFolders = sanitizeUserFolders(Array.isArray(boot.folders) ? boot.folders : []);
+        const hydrateFromLocalCache = () => {
+            const cached = loadScopedLocalCache(user.id);
+            userFolders = cached.folders;
             bookmarkLevels.clear();
-            if (boot.bookmarks) {
-                parseBookmarksDataIntoMap(boot.bookmarks, bookmarkLevels);
-            }
-            userNotes = (boot.notes && typeof boot.notes === 'object') ? { ...boot.notes } : {};
+            if (cached.bookmarks) parseBookmarksDataIntoMap(cached.bookmarks, bookmarkLevels);
+            userNotes = cached.notes || {};
+        };
 
-            saveFoldersToLocalOnly();
-            saveBookmarksToLocalOnly();
-            saveNotesToLocalOnly();
-        } catch (err) {
-            console.error('Lỗi tải dữ liệu tài khoản:', err);
-            if (err && err.status === 401) {
-                showAuthScreen('login');
-                showAuthError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-                return;
+        if (offlineMode) {
+            hydrateFromLocalCache();
+            showToast('Đang mất kết nối mạng — tiếp tục học ở chế độ Offline (giữ nguyên danh sách từ)!');
+        } else {
+            // Push any edits saved offline BEFORE pulling latest cloud bootstrap!
+            await syncPendingOfflineChanges(user.id, true);
+            try {
+                const boot = await window.VocabAPI.loadBootstrap({ timeoutMs: 12000 });
+                userFolders = sanitizeUserFolders(Array.isArray(boot.folders) ? boot.folders : []);
+                bookmarkLevels.clear();
+                if (boot.bookmarks) {
+                    parseBookmarksDataIntoMap(boot.bookmarks, bookmarkLevels);
+                }
+                userNotes = (boot.notes && typeof boot.notes === 'object') ? { ...boot.notes } : {};
+
+                saveFoldersToLocalOnly();
+                saveBookmarksToLocalOnly();
+                saveNotesToLocalOnly();
+            } catch (err) {
+                console.error('Lỗi tải dữ liệu tài khoản:', err);
+                if (err && err.status === 401) {
+                    saveCachedUserProfile(null);
+                    showAuthScreen('login');
+                    showAuthError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+                    return;
+                }
+                // Network error: fall back seamlessly to local per-user cache instead of losing vocabulary!
+                isOfflineSession = true;
+                updateStorageStatusBadges(false, 'offline');
+                hydrateFromLocalCache();
+                showToast('Mạng chập chờn — đang dùng bản lưu tạm trên máy để giữ nguyên danh sách từ.');
             }
-            showToast('Không thể tải dữ liệu từ máy chủ, thử tải lại trang.');
         }
 
-        ensureValidFolderSelection();
-        populateActiveLessonSelect();
-        updateDatasetStats();
-        syncActiveFilterChips();
-        updateStarFilterCounts();
-        setViewMode('cards');
-        generateRandomWords(false);
-        renderCurrentView();
+        // Restore this specific tab's independent position (exact Card #200, shuffled list, lesson, filter, mode, quiz!)
+        const didRestoreTab = restoreTabStateForCurrentUser();
+        if (!didRestoreTab) {
+            ensureValidFolderSelection();
+            populateActiveLessonSelect();
+            updateDatasetStats();
+            syncActiveFilterChips();
+            updateStarFilterCounts();
+            setViewMode('cards');
+            generateRandomWords(false);
+            renderCurrentView();
+        }
         updateAccountModalStats();
     }
 
     async function handleUserLogout() {
         flushActivityHeartbeat(true);
+        if (currentUser && currentUser.id) {
+            try {
+                sessionStorage.removeItem(getTabStateStorageKey(currentUser.id));
+                localStorage.removeItem(getPwaFallbackStateKey(currentUser.id));
+            } catch (e) {}
+        }
+        saveCachedUserProfile(null);
         try {
             if (window.VocabAPI) await window.VocabAPI.logout();
         } catch (e) {
@@ -8279,7 +8772,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const modal = document.getElementById('modal-account');
         if (!modal || !currentUser) return;
         updateUserProfileDisplays(currentUser);
-        updateStorageStatusBadges(true, currentStorageMode);
+        updateStorageStatusBadges(!isOfflineSession, currentStorageMode);
         updateAccountModalStats();
         const pwMsg = document.getElementById('account-pw-msg');
         if (pwMsg) pwMsg.classList.add('hidden');
@@ -8495,18 +8988,83 @@ document.addEventListener('DOMContentLoaded', () => {
             showAuthError('Không tìm thấy mô-đun kết nối API.');
             return;
         }
+        const cachedUser = loadCachedUserProfile();
+        const hasToken = Boolean(window.VocabAPI.getToken());
+
+        // Instant 0ms offline recovery when device reports no network connection!
+        if (navigator.onLine === false && cachedUser && hasToken) {
+            await enterAuthenticatedWorkspace(cachedUser, 'offline', { offlineMode: true });
+            return;
+        }
+
         try {
-            const me = await window.VocabAPI.getMe();
+            const me = await window.VocabAPI.getMe({ timeoutMs: (cachedUser && hasToken) ? 8000 : 15000 });
             updateStorageStatusBadges(true, me.storage);
             if (me && me.authenticated && me.user) {
-                await enterAuthenticatedWorkspace(me.user, me.storage);
+                await enterAuthenticatedWorkspace(me.user, me.storage, { offlineMode: false });
             } else {
+                saveCachedUserProfile(null);
                 showAuthScreen('login');
             }
         } catch (err) {
+            // If offline / Wi-Fi dropped or stalled, keep user studying smoothly from local per-user cache!
+            if (cachedUser && hasToken) {
+                await enterAuthenticatedWorkspace(cachedUser, 'offline', { offlineMode: true });
+                return;
+            }
             showAuthScreen('login');
-            updateStorageStatusBadges(false, 'local');
-            showAuthError('Chưa kết nối được Backend Server. Hãy chạy lệnh "python server.py" rồi tải lại trang.');
+            updateStorageStatusBadges(false, 'offline');
+            showAuthError('Không có kết nối mạng hoặc máy chủ đang tắt. Vui lòng kiểm tra Wi-Fi/4G rồi thử lại.');
+        }
+    }
+
+    function setupMultiTabAndOfflineLifecycle() {
+        // Save exact scroll/card position smoothly while browsing
+        window.addEventListener('scroll', scheduleScrollStateSave, { passive: true });
+
+        // Immediately save exact Card #200 & list before phone locks, tab backgrounds, or opens Cambridge/Oxford
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                saveTabState();
+            }
+        });
+        window.addEventListener('pagehide', () => saveTabState());
+        window.addEventListener('beforeunload', () => saveTabState());
+        document.addEventListener('click', (e) => {
+            const extLink = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
+            if (extLink) saveTabState();
+        }, true);
+
+        // Online/Offline auto-recovery & background cloud sync
+        window.addEventListener('offline', () => {
+            if (currentUser) {
+                isOfflineSession = true;
+                updateStorageStatusBadges(false, 'offline');
+                saveTabState();
+                showToast('Mất kết nối mạng — bạn vẫn học bình thường, dữ liệu được lưu tạm trên máy!');
+            }
+        });
+
+        window.addEventListener('online', async () => {
+            if (!currentUser || !window.VocabAPI) return;
+            try {
+                const me = await window.VocabAPI.getMe();
+                if (me && me.authenticated) {
+                    isOfflineSession = false;
+                    updateStorageStatusBadges(true, me.storage);
+                    const synced = await syncPendingOfflineChanges(currentUser.id, true);
+                    if (!synced) {
+                        showToast('Đã kết nối lại mạng — đồng bộ Cloud sẵn sàng!');
+                    }
+                }
+            } catch (e) {
+                // still unreachable, stay safely in offline mode
+            }
+        });
+
+        // Register Network-First PWA Service Worker so reloading even without Wi-Fi still works!
+        if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+            navigator.serviceWorker.register('/sw.js').catch(() => {});
         }
     }
 
@@ -8617,13 +9175,15 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        // 4. Setup workspace, auth & account event listeners
+        // 4. Setup workspace, auth, multi-tab persistence & offline lifecycle
 
         setupEventListeners();
 
         setupAuthAndAccountUI();
 
-        // 5. Authenticate & hydrate strictly per-account data from backend
+        setupMultiTabAndOfflineLifecycle();
+
+        // 5. Authenticate & hydrate strictly per-account data from backend (or offline cache)
 
         bootstrapAuthSession();
 

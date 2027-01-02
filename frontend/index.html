@@ -18,9 +18,9 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="css/styles.css?v=6.0">
-    <!-- Third party libraries for docx and image OCR -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.js"></script>
+    <!-- Third party libraries for docx and image OCR (deferred so offline/flaky Wi-Fi never blocks rendering) -->
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.js"></script>
 </head>
 <body>
     <!-- ================================================
@@ -412,7 +412,7 @@
                                 <div class="fc-dict-actions">
                                     <button type="button" class="fc-speak-btn" id="fc-btn-speak"><i class="fa-solid fa-volume-high"></i> Nghe</button>
                                     <button type="button" class="fc-speak-btn" id="fc-btn-note"><i class="fa-solid fa-note-sticky"></i> Ghi chú</button>
-                                    <a class="fc-dict-link" id="fc-dict-cambridge" target="_blank" href="#"><i class="fa-solid fa-arrow-up-right-from-square"></i> Từ điển</a>
+                                    <a class="fc-dict-link" id="fc-dict-cambridge" target="_blank" rel="noopener noreferrer" href="#"><i class="fa-solid fa-arrow-up-right-from-square"></i> Từ điển</a>
                                 </div>
                             </div>
                         </div>
@@ -1075,7 +1075,7 @@ meticulous - tỉ mỉ, cẩn thận"></textarea>
     </div>
 
     <!-- Frontend Scripts: Multi-User API Client -> App Controller -->
-    <script src="js/api.js?v=5.2"></script>
-    <script src="js/app.js?v=5.6"></script>
+    <script src="js/api.js?v=5.3"></script>
+    <script src="js/app.js?v=5.8"></script>
 </body>
 </html>
