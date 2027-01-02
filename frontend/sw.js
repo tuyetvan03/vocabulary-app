@@ -3,7 +3,7 @@
  * Always fetches latest code when online; serves cached app shell seamlessly when Wi-Fi/4G drops.
  * Never intercepts /api/* endpoints (per-user offline data caching is handled in app.js).
  */
-const CACHE_NAME = 'vocabflow-shell-v3';
+const CACHE_NAME = 'vocabflow-shell-v4';
 const PRECACHE_URLS = [
     '/',
     '/index.html',

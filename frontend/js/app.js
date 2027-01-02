@@ -74,12 +74,147 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const CACHED_USER_KEY = 'vf_cached_user_v1';
 
+    const TAB_ID_SESSION_KEY = 'vf_tab_id_v1';
+
+    const tabRuntimeNonce = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+    let activeTabId = '';
+
+    let tabIdentityChannel = null;
+
+    function parseTabIdFromHash() {
+        try {
+            const match = String(window.location.hash || '').match(/^#tab=([a-z0-9_-]{4,20})$/i);
+            return match ? match[1].toLowerCase() : '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function generateTabId() {
+        return `t${Math.random().toString(36).slice(2, 9)}`;
+    }
+
+    function syncTabIdToUrl(tabId) {
+        if (!tabId || isStandalonePwaMode()) return;
+        try {
+            const nextHash = `#tab=${tabId}`;
+            if (window.location.hash !== nextHash && window.history && typeof window.history.replaceState === 'function') {
+                window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+            }
+        } catch (e) {}
+    }
+
+    function initTabInstanceIdentity() {
+        let resolved = parseTabIdFromHash();
+        if (!resolved) {
+            try {
+                resolved = sessionStorage.getItem(TAB_ID_SESSION_KEY) || '';
+            } catch (e) {}
+        }
+        if (!resolved || !/^[a-z0-9_-]{4,20}$/i.test(resolved)) {
+            resolved = generateTabId();
+        }
+        activeTabId = resolved.toLowerCase();
+        try {
+            sessionStorage.setItem(TAB_ID_SESSION_KEY, activeTabId);
+        } catch (e) {}
+        syncTabIdToUrl(activeTabId);
+
+        // Guard against "Duplicate Tab" sharing the same #tab= slot between two live tabs
+        if (typeof BroadcastChannel !== 'undefined' && !tabIdentityChannel) {
+            try {
+                tabIdentityChannel = new BroadcastChannel('vf_tab_identity_v1');
+                tabIdentityChannel.onmessage = (ev) => {
+                    const msg = ev && ev.data;
+                    if (!msg || !msg.tabId) return;
+                    if (msg.type === 'ping' && msg.tabId === activeTabId && msg.nonce !== tabRuntimeNonce) {
+                        tabIdentityChannel.postMessage({
+                            type: 'taken',
+                            tabId: activeTabId,
+                            requesterNonce: msg.nonce
+                        });
+                    } else if (msg.type === 'taken' && msg.tabId === activeTabId && msg.requesterNonce === tabRuntimeNonce) {
+                        // This tab was duplicated from another still-open tab -> fork a fresh independent slot!
+                        activeTabId = generateTabId();
+                        try {
+                            sessionStorage.setItem(TAB_ID_SESSION_KEY, activeTabId);
+                        } catch (e) {}
+                        syncTabIdToUrl(activeTabId);
+                        saveTabState();
+                    }
+                };
+                tabIdentityChannel.postMessage({
+                    type: 'ping',
+                    tabId: activeTabId,
+                    nonce: tabRuntimeNonce
+                });
+            } catch (e) {
+                tabIdentityChannel = null;
+            }
+        }
+    }
+
     function getTabStateStorageKey(uid) {
         return `vf_tab_state_u_${uid}`;
     }
 
+    function getDurableTabSlotPrefix(uid) {
+        return `vf_tab_slot_u_${uid}_`;
+    }
+
+    function getDurableTabSlotKey(uid, tabId) {
+        return `${getDurableTabSlotPrefix(uid)}${tabId || activeTabId || 'default'}`;
+    }
+
     function getPwaFallbackStateKey(uid) {
         return `vf_pwa_last_state_u_${uid}`;
+    }
+
+    function pruneDurableTabSlots(uid, maxSlots = 15) {
+        if (!uid) return;
+        const prefix = getDurableTabSlotPrefix(uid);
+        const maxAgeMs = 30 * 24 * 60 * 60 * 1000;
+        const now = Date.now();
+        const entries = [];
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (!k || !k.startsWith(prefix)) continue;
+                let savedAt = 0;
+                try {
+                    const parsed = JSON.parse(localStorage.getItem(k) || '{}');
+                    savedAt = Number(parsed && parsed.savedAt) || 0;
+                } catch (e) {
+                    savedAt = 0;
+                }
+                entries.push({ key: k, savedAt });
+            }
+            const currentKey = getDurableTabSlotKey(uid, activeTabId);
+            entries.sort((a, b) => b.savedAt - a.savedAt);
+            entries.forEach((entry, idx) => {
+                if (entry.key === currentKey) return;
+                const expired = entry.savedAt > 0 && (now - entry.savedAt) > maxAgeMs;
+                if (expired || idx >= maxSlots) {
+                    try { localStorage.removeItem(entry.key); } catch (e) {}
+                }
+            });
+        } catch (e) {}
+    }
+
+    function clearAllDurableTabSlotsForUser(uid) {
+        if (!uid) return;
+        const prefix = getDurableTabSlotPrefix(uid);
+        try {
+            const toRemove = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith(prefix)) toRemove.push(k);
+            }
+            toRemove.forEach((k) => {
+                try { localStorage.removeItem(k); } catch (e) {}
+            });
+        } catch (e) {}
     }
 
     function isStandalonePwaMode() {
@@ -261,9 +396,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const serialized = JSON.stringify(snapshot);
-            // sessionStorage is strictly scoped per browser tab (Tab 1, Tab 2, Tab 3 stay 100% independent!)
+            // 1. sessionStorage: instant per-tab snapshot
             sessionStorage.setItem(getTabStateStorageKey(uid), serialized);
-            // Also keep a cold-launch fallback ONLY for installed standalone Home Screen PWA recovery
+            // 2. Durable per-tab slot in localStorage keyed by URL #tab=<id>
+            //    Survives 1 day / 1 week idle tabs, iOS Safari RAM purge, app kill, and phone restart!
+            if (activeTabId) {
+                const slotKey = getDurableTabSlotKey(uid, activeTabId);
+                try {
+                    localStorage.setItem(slotKey, serialized);
+                } catch (quotaErr) {
+                    pruneDurableTabSlots(uid, 5);
+                    try { localStorage.setItem(slotKey, serialized); } catch (e2) {}
+                }
+            }
+            // 3. Standalone Home Screen PWA cold-launch fallback
             if (isStandalonePwaMode()) {
                 localStorage.setItem(getPwaFallbackStateKey(uid), serialized);
             }
@@ -288,6 +434,14 @@ document.addEventListener('DOMContentLoaded', () => {
             if (tabRaw) {
                 const parsed = JSON.parse(tabRaw);
                 if (parsed && parsed.v === 2) return parsed;
+            }
+            // Fallback to durable per-tab localStorage slot keyed by URL #tab=<id>
+            if (activeTabId) {
+                const durableRaw = localStorage.getItem(getDurableTabSlotKey(uid, activeTabId));
+                if (durableRaw) {
+                    const parsed = JSON.parse(durableRaw);
+                    if (parsed && parsed.v === 2) return parsed;
+                }
             }
             if (isStandalonePwaMode()) {
                 const pwaRaw = localStorage.getItem(getPwaFallbackStateKey(uid));
@@ -8736,6 +8890,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Restore this specific tab's independent position (exact Card #200, shuffled list, lesson, filter, mode, quiz!)
+        pruneDurableTabSlots(user.id, 15);
         const didRestoreTab = restoreTabStateForCurrentUser();
         if (!didRestoreTab) {
             ensureValidFolderSelection();
@@ -8756,6 +8911,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 sessionStorage.removeItem(getTabStateStorageKey(currentUser.id));
                 localStorage.removeItem(getPwaFallbackStateKey(currentUser.id));
+                clearAllDurableTabSlotsForUser(currentUser.id);
             } catch (e) {}
         }
         saveCachedUserProfile(null);
@@ -9019,6 +9175,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function setupMultiTabAndOfflineLifecycle() {
+        // Assign/restore durable per-tab URL identity (#tab=...) so each tab survives 24h+ idle, RAM purge & restarts
+        initTabInstanceIdentity();
+
         // Save exact scroll/card position smoothly while browsing
         window.addEventListener('scroll', scheduleScrollStateSave, { passive: true });
 
